@@ -60,12 +60,13 @@ async function test(server) {
   try {
     res = await fetch(`${server}/api/status/`);
   } catch {
-    throw new Error(`Nothing answered at ${server}. Is the container running, and is the port right?`);
+    throw new Error(`Nothing answered at ${server}. Is Video Grabber running, and is the port right?`);
   }
   if (!res.ok) throw new Error(`${server} answered ${res.status}. Is that a Video Grabber server?`);
   const status = await res.json();
   const parallel = status.max_parallel ? `${status.max_parallel} downloads at a time` : "all downloads at once";
-  return `Connected: ${parallel}, ${status.cookies ? "cookies on" : "no cookies"}.`;
+  const kind = VG.isDesktop(status) ? `the Video Grabber app ${status.version}` : "the Docker server";
+  return `Connected to ${kind}: ${parallel}, ${status.cookies ? "cookies on" : "no cookies"}.`;
 }
 
 $("test").addEventListener("click", (e) =>
@@ -193,7 +194,56 @@ async function loadYouTube() {
   showYouTubeStatus();
 }
 
+// --- starting the app ----------------------------------------------------------------
+
+$("start-app").addEventListener("click", (e) =>
+  busy(e.currentTarget, "Starting…", async () => {
+    const box = document.createElement("div");
+    if (await VG.startApp()) {
+      box.className = "ok";
+      box.textContent = "Video Grabber is running.";
+    } else {
+      box.className = "error";
+      box.textContent = "The app isn't installed on this computer, or it couldn't start. Install it, or use Docker below.";
+      $("docker").open = true;
+    }
+    $("start-result").replaceChildren(box);
+  }),
+);
+
+// --- on the page --------------------------------------------------------------------
+
+$("overlay").addEventListener("change", (e) => chrome.storage.local.set({ overlay: e.target.checked }));
+$("catchDownloads").addEventListener("change", (e) => chrome.storage.local.set({ catchDownloads: e.target.checked }));
+
+async function loadPage() {
+  const settings = await VG.getSettings();
+  $("overlay").checked = settings.overlay;
+  $("catchDownloads").checked = settings.catchDownloads;
+  const box = $("hidden-sites");
+  box.replaceChildren();
+  if (!settings.overlayHidden.length) return;
+  const label = document.createElement("span");
+  label.className = "meta";
+  label.textContent = "Button hidden on:";
+  box.append(label);
+  for (const host of settings.overlayHidden) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "chip";
+    chip.title = `Show the button on ${host} again`;
+    chip.textContent = `${host} ✕`;
+    chip.addEventListener("click", async () => {
+      const { overlayHidden } = await VG.getSettings();
+      await chrome.storage.local.set({ overlayHidden: overlayHidden.filter((h) => h !== host) });
+      loadPage();
+    });
+    box.append(chip);
+  }
+}
+
 load();
 loadAny();
 loadYouTube();
+loadPage();
 GlassScroll.attach($("page"));

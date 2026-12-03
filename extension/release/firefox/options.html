@@ -224,6 +224,26 @@
       .inline-result:empty {
         display: none;
       }
+      #start-app {
+        margin-top: 8px;
+      }
+      #docker {
+        margin-top: 12px;
+      }
+      #docker summary {
+        cursor: pointer;
+        font-weight: 700;
+      }
+      .hidden-sites:empty {
+        display: none;
+      }
+      .hidden-sites {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        margin-top: 10px;
+      }
       .ok {
         padding: 8px 10px;
         border-radius: 10px;
@@ -275,12 +295,18 @@
 
         <section class="card span-2">
           <span class="sticker dark">Not running?</span>
-          <p class="meta">Start the server with:</p>
-          <pre id="run-command"></pre>
-          <p class="meta foot">
-            <code>7845</code> is rarely taken; <code>8080</code>, <code>8000</code> and
-            <code>8888</code> often are by other dev tools.
-          </p>
+          <p class="meta">With the Video Grabber app installed, start it from here:</p>
+          <button type="button" id="start-app" class="btn yellow small">Start Video Grabber</button>
+          <div id="start-result" class="inline-result" aria-live="polite"></div>
+          <details id="docker">
+            <summary class="meta">Running it with Docker?</summary>
+            <p class="meta">Start the server with:</p>
+            <pre id="run-command"></pre>
+            <p class="meta foot">
+              <code>7845</code> is rarely taken; <code>8080</code>, <code>8000</code> and
+              <code>8888</code> often are by other dev tools.
+            </p>
+          </details>
         </section>
 
         <section class="card span-2">
@@ -288,7 +314,7 @@
           <div class="switches">
             <label class="switch">
               <input id="autoSave" type="checkbox" />
-              <span><b>Save to Downloads</b><small>As soon as a file is done.</small></span>
+              <span><b>Save to Downloads</b><small>As soon as a file is done (Docker server; the app saves into its own folders).</small></span>
             </label>
             <label class="switch">
               <input id="notify" type="checkbox" />
@@ -315,6 +341,30 @@
           </div>
           <div id="yt-result" class="inline-result" aria-live="polite"></div>
           <p class="meta foot">Or upload a cookies.txt in the station's <b>Cookies</b> tab; both end up in the same place.</p>
+        </section>
+
+        <section class="card span-6">
+          <div class="tile-head">
+            <span class="sticker yellow">On the page</span>
+            <span class="meta">A download button on playing videos, and browser downloads handed to the app.</span>
+          </div>
+          <div class="switches two">
+            <label class="switch">
+              <input id="overlay" type="checkbox" />
+              <span>
+                <b>Show a download button on videos</b>
+                <small>On YouTube, and on every site once <b>Detect videos</b> is on. Click it for the qualities, right on the video.</small>
+              </span>
+            </label>
+            <label class="switch">
+              <input id="catchDownloads" type="checkbox" />
+              <span>
+                <b>Download files with the Video Grabber app</b>
+                <small>Archives, installers, documents and videos the browser would download go to the app instead, over several connections. Alt-click a link to keep it in the browser. Only while the app runs.</small>
+              </span>
+            </label>
+          </div>
+          <div id="hidden-sites" class="hidden-sites"></div>
         </section>
 
         <section class="card span-6">

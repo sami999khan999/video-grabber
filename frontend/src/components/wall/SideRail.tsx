@@ -1,8 +1,8 @@
 "use client";
 
-import { Archive, KeyRound, ListVideo, Link2 } from "lucide-react";
+import { Archive, KeyRound, ListVideo, Link2, SlidersHorizontal } from "lucide-react";
 
-export type View = "tune" | "queue" | "saved" | "auth";
+export type View = "tune" | "queue" | "saved" | "auth" | "settings";
 
 const ITEMS: { id: View; label: string; icon: typeof Link2; bg: string; tone: string }[] = [
   { id: "tune", label: "Tune in", icon: Link2, bg: "linear-gradient(160deg,#ffe680,#ff8a1f)", tone: "is-yellow" },
@@ -10,19 +10,22 @@ const ITEMS: { id: View; label: string; icon: typeof Link2; bg: string; tone: st
   { id: "saved", label: "Saved", icon: Archive, bg: "linear-gradient(160deg,#e3ff7a,#5f9f00)", tone: "is-lime" },
   { id: "auth", label: "Cookies", icon: KeyRound, bg: "linear-gradient(160deg,#ffa3c8,#d63a7c)", tone: "is-pink" },
 ];
+// Only the desktop app has settings of its own
+const SETTINGS = { id: "settings" as View, label: "Settings", icon: SlidersHorizontal, bg: "linear-gradient(160deg,#c9b0ff,#6a3fd6)", tone: "is-violet" };
 
 interface SideRailProps {
   view: View;
   onView: (view: View) => void;
   counts: Partial<Record<View, number>>;
+  settings?: boolean;
 }
 
 /** Big square tabs with tilted sticker names (a row on small screens). */
-export function SideRail({ view, onView, counts }: SideRailProps) {
+export function SideRail({ view, onView, counts, settings = false }: SideRailProps) {
   return (
     <nav aria-label="Sections">
       <div role="tablist" aria-orientation="vertical" className="flex gap-5 lg:flex-col lg:gap-7">
-        {ITEMS.map((item) => {
+        {(settings ? [...ITEMS, SETTINGS] : ITEMS).map((item) => {
           const Icon = item.icon;
           const count = counts[item.id];
           return (

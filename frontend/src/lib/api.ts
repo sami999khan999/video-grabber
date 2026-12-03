@@ -85,6 +85,12 @@ export interface Job {
   priority: boolean;
   created_at: number;
   finished_at: number | null;
+  /** Desktop app only: "direct" for files fetched over several connections */
+  mode?: string | null;
+  /** Desktop app only: the folder it goes to (video, music, programs …) */
+  category?: string | null;
+  /** Desktop app only: not before this unix time ("Start at…") */
+  start_at?: number | null;
 }
 
 export interface NewJob {
@@ -94,6 +100,8 @@ export interface NewJob {
   title?: string;
   thumbnail?: string;
   group?: string;
+  /** Desktop app only: wait until this unix time */
+  start_at?: number;
 }
 
 export interface StationStatus {
@@ -105,6 +113,42 @@ export interface StationStatus {
   cookies_detail: { origin: "file" | "extension"; updated_at: number; count: number | null } | null;
   /** Total for all downloads in KB/s; 0 means no limit */
   speed_limit_kbps: number;
+  /** Set by the desktop app; the Docker server leaves these out */
+  app?: "desktop";
+  version?: string;
+  features?: string[];
+  /** Files land in folders on this computer: no browser save needed */
+  saves_to_disk?: boolean;
+  /** yt-dlp, ffmpeg and deno are there */
+  tools_ready?: boolean;
+}
+
+export const isDesktop = (status?: StationStatus | null) => status?.app === "desktop";
+
+export const CATEGORIES = ["video", "music", "programs", "compressed", "documents", "other"] as const;
+export type Category = (typeof CATEGORIES)[number];
+
+/** The desktop app's settings (the Docker server only has speed_limit_kbps) */
+export interface DesktopSettings {
+  speed_limit_kbps: number;
+  folders: Record<Category, string>;
+  schedule: {
+    enabled: boolean;
+    /** 0 = Monday … 6 = Sunday */
+    days: number[];
+    start: string;
+    stop: string;
+    scope: "scheduled" | "queue";
+    on_empty: "nothing" | "sleep" | "shutdown";
+  };
+  catch: { enabled: boolean; extensions: string[]; min_size_mb: number };
+  clipboard: boolean;
+}
+
+export interface ToolsStatus {
+  ready: boolean;
+  tools: { name: string; path: string | null; source: "managed" | "system" | null; version: string | null }[];
+  install: { active: boolean; tool: string | null; downloaded: number; total: number | null; error: string | null };
 }
 
 /** Speed limit choices in KB/s (0 = no limit) */
@@ -200,6 +244,24 @@ export const videoApi = {
   },
   deleteCookies: () =>
     request<{ cookies: StationStatus["cookies"] }>("/cookies/", { method: "DELETE" }, "Failed to remove cookies."),
+
+  // --- desktop app only ---
+  settings: () => request<DesktopSettings>("/settings/", { method: "GET" }, "Couldn't load the settings."),
+  updateSettings: (changes: Partial<Omit<DesktopSettings, "folders">> & { folders?: Partial<Record<Category, string>> }) =>
+    request<DesktopSettings>("/settings/", { method: "POST", body: JSON.stringify(changes) }, "Couldn't save the settings."),
+  pickFolder: (category: Category) =>
+    request<{ path: string | null; settings?: DesktopSettings }>(
+      "/pick-folder/",
+      { method: "POST", body: JSON.stringify({ category }) },
+      "Couldn't open the folder picker.",
+    ),
+  openFolder: (category: Category) =>
+    request<{ ok: boolean }>("/folders/open/", { method: "POST", body: JSON.stringify({ category }) }, "Couldn't open the folder."),
+  reveal: (id: string) => request<{ ok: boolean }>(`/jobs/${id}/reveal/`, { method: "POST" }, "Couldn't show the file."),
+  tools: () => request<ToolsStatus>("/tools/", { method: "GET" }, "Couldn't check the tools."),
+  installTools: () => request<ToolsStatus>("/tools/install/", { method: "POST", body: "{}" }, "Couldn't start the download."),
+  updateYtdlp: () =>
+    request<{ ok: boolean; message: string; tools: ToolsStatus }>("/tools/update/", { method: "POST", body: "{}" }, "Couldn't update yt-dlp."),
 
   fileUrl: (id: string) => `${API_BASE}/jobs/${id}/file/`,
   streamUrl: () => `${API_BASE}/jobs/stream/`,

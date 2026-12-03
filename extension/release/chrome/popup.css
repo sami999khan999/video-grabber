@@ -969,9 +969,36 @@ svg {
 
 .offline-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
   margin-top: 12px;
+}
+
+.offline .start-note:empty {
+  display: none;
+}
+
+.offline .start-note {
+  margin-top: 10px;
+  color: #ffb4b4;
+}
+
+.offline .docker {
+  margin-top: 12px;
+  text-align: left;
+}
+
+.offline .docker summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.offline .docker summary:hover {
+  color: var(--paper);
 }
 
 /* --- link form ------------------------------------------------------------- */

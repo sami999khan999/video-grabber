@@ -13,9 +13,14 @@ const release = path.join(root, "release");
 
 const base = JSON.parse(fs.readFileSync(path.join(src, "manifest.base.json"), "utf8"));
 
+// Pins the Chrome extension's ID (lkfbocjngekkiecahfipagdlajbggeab) for unpacked installs, so the
+// desktop app's native messaging host can name it in allowed_origins
+const CHROME_KEY = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyhx+wZ/mMBMBw/wJdXUD059d5uML6lOyrdp7QCWB6Axt2z+ljZBwsXwyo/RIYnPxODO5FxRggmRGfBrdJkC/XaZ6mg8P83f1oe7bdThaAy6P/ggaGonWHdm9gBSInwo7PyGfAbc6cZVkRDseyJ3MAUdh5EKt0peH20VXuelKpCd93vbWOmwGtNZA7Kt8PkrZOGTlkknegO2vQ/Zxi+WMlh9ajjyCAJRVyAz01UmOy2dgiropFR0+zPqOIwAGm0oedIKqttyU/9BfcCKvvjy7mLf4eToemuAL/aW5C0J8L0fFREVQkBp5saKAuC9oxb/uL4hkLwZUm+ZdlkAzz6wL9QIDAQAB";
+
 const targets = {
   chrome: {
     ...base,
+    key: CHROME_KEY,
     background: { service_worker: "background.js" },
   },
   firefox: {

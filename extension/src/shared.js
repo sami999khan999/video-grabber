@@ -12,7 +12,15 @@ var VG = (() => {
     // Keep the server's YouTube cookies in step with this browser's login, so history, feeds,
     // private playlists and the bot check just work
     syncYouTube: true,
+    // The floating "Download" button on playing videos, and the sites it stays off
+    overlay: true,
+    overlayHidden: [],
+    // Hand ordinary browser downloads to the desktop app (it fetches them over several connections)
+    catchDownloads: true,
   };
+
+  // The desktop app's native messaging host (it starts the app when the extension asks)
+  const NATIVE_HOST = "com.videograbber.app";
 
   // --- YouTube login -------------------------------------------------------------------
 
@@ -132,18 +140,57 @@ var VG = (() => {
     }
   };
 
-  /** Call the Video Grabber API on the configured server. */
-  const api = async (path, { method = "GET", body } = {}) => {
-    const { server } = await getSettings();
-    let res;
+  const isLocal = (server) => {
     try {
-      res = await fetch(`${server}/api${path}`, {
+      return ["localhost", "127.0.0.1", "[::1]"].includes(new URL(server).hostname);
+    } catch {
+      return false;
+    }
+  };
+
+  /**
+   * Start the desktop app through native messaging (it answers once its server is up).
+   * Resolves to true when it runs; false when there is no desktop app on this computer.
+   */
+  const startApp = async () => {
+    try {
+      const reply = await chrome.runtime.sendNativeMessage(NATIVE_HOST, { type: "start" });
+      return !!reply?.ok;
+    } catch {
+      return false;
+    }
+  };
+
+  // When the extension last tried to start the app on its own (once a minute at most)
+  let lastAutoStart = 0;
+
+  /** Call the Video Grabber API on the configured server. */
+  const api = async (path, { method = "GET", body, autoStart = true } = {}) => {
+    const { server } = await getSettings();
+    const send = () =>
+      fetch(`${server}/api${path}`, {
         method,
         headers: body ? { "Content-Type": "application/json" } : undefined,
         body: body ? JSON.stringify(body) : undefined,
       });
+    let res;
+    try {
+      res = await send();
     } catch {
-      const err = new Error(`Can't reach the server at ${server}. Is the container running?`);
+      // The desktop app may simply not be running yet: start it once, then try again
+      if (autoStart && isLocal(server) && Date.now() - lastAutoStart > 60_000) {
+        lastAutoStart = Date.now();
+        if (await startApp()) {
+          try {
+            res = await send();
+          } catch {
+            // fall through to the offline error
+          }
+        }
+      }
+    }
+    if (!res) {
+      const err = new Error(`Can't reach Video Grabber at ${server}. Is it running?`);
       err.offline = true;
       throw err;
     }
@@ -194,6 +241,21 @@ var VG = (() => {
     { id: "audio-mp3", label: "MP3" },
   ];
 
+  /**
+   * What kind of server answers: the desktop app saves files itself and has extra features.
+   * Remembered for a minute so every popup and download doesn't ask again.
+   */
+  let statusCache = null;
+  const serverStatus = async ({ fresh = false } = {}) => {
+    const { server } = await getSettings();
+    if (!fresh && statusCache && statusCache.server === server && Date.now() - statusCache.at < 60_000) return statusCache.status;
+    const status = await api("/status/", { autoStart: false });
+    statusCache = { server, at: Date.now(), status };
+    return status;
+  };
+  const isDesktop = (status) => status?.app === "desktop";
+  const hasFeature = (status, name) => isDesktop(status) && (status.features || []).includes(name);
+
   // The command that starts a server for the given address (host port = the one in the address)
   const runCommand = (server) => {
     const port = new URL(server).port || "7845";
@@ -212,7 +274,7 @@ var VG = (() => {
   return {
     YOUTUBE, hasYouTube, requestYouTube, YOUTUBE_LOGIN_COOKIES, syncYouTubeLogin, timeAgo,
     ALL_SITES, hasAllSites, requestAllSites, mediaKey, pageKey, detectedMedia, cookieTextFor,
-    runCommand,
+    runCommand, NATIVE_HOST, startApp, isLocal, serverStatus, isDesktop, hasFeature, toCookieText,
     DEFAULTS, getSettings, normalizeServer, hasAccess, requestAccess, api,
     isActive, canPause, byPriority, isYouTube, freshYouTubeLogin, formatBytes, formatDuration, PRESETS,
   };
