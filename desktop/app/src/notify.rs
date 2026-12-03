@@ -77,6 +77,13 @@ fn failed(job: &Value) {
     let _ = n.show();
 }
 
+/// Just updated itself (the restart follows)
+pub fn updated(version: &str) {
+    let mut n = base();
+    n.summary("Video Grabber updated").body(&format!("Now on {version}. Restarting; downloads pick up where they were."));
+    let _ = n.show();
+}
+
 /// The clipboard's offer: a click opens the window at the link
 pub fn offer(app: &AppHandle, link: &str) {
     let mut n = base();

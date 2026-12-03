@@ -1,8 +1,9 @@
 # Video Grabber browser extension
 
-A remote control for your [Video Grabber](../README.md) server. Open a video or playlist, click the
-toolbar button, pick a quality (or audio only) and **Grab**; the popup shows every download's
-progress live. Works in Chrome, Edge, Brave, Opera and Firefox.
+A remote control for the [Video Grabber](../README.md) desktop app or Docker server. Open a video or
+playlist, click the toolbar button (or the **Download** button on the video itself), pick a quality
+or audio only and **Grab**; the popup shows every download's progress live. Works in Chrome, Edge,
+Brave, Opera and Firefox.
 
 <p>
   <img src="../docs/screenshots/extension-video.png" alt="Popup on a video: every quality from 4K down, plus audio" width="250">
@@ -20,6 +21,9 @@ progress live. Works in Chrome, Edge, Brave, Opera and Firefox.
 
 ## What it does
 
+- **Download button on videos**: a small button on the corner of any playing video; click it for
+  the qualities (or the whole playlist) right there. On YouTube always, on every site once *Detect
+  videos* is on. **Hide on this site** in its menu turns it off for one site.
 - **Popup**: reads the page you're on and lists every quality the server finds (4K to 144p, 60fps/HDR,
   MP4/MKV, sizes) plus M4A, Opus and MP3. Playlists show their videos with one quality for all.
 - **Live progress**: speed, time left, merge/convert step; save, cancel or retry from the list.
@@ -27,7 +31,14 @@ progress live. Works in Chrome, Edge, Brave, Opera and Firefox.
 - **Right-click menu**: *Grab with Video Grabber → Best / 1080p / 720p / M4A / MP3* on any page or link.
 - **Badge and notifications**: the toolbar shows how many downloads are running; you get a
   notification when one is ready or fails.
-- **Auto-save**: downloads you start from the extension go straight to your Downloads folder.
+- **Auto-save** (Docker server): downloads you start from the extension go straight to your
+  Downloads folder. The desktop app saves into its own folders instead, and finished downloads get
+  **Show in folder**.
+- **Catch browser downloads** (desktop app): archives, installers, documents and videos the browser
+  would download go to the app instead, over several connections. Alt-click a link to keep it in the
+  browser. Only while the app runs; otherwise the browser downloads as usual.
+- **Starts the app**: with the desktop app installed, the extension starts it when it isn't running
+  (and the popup's **Start Video Grabber** button does it on request).
 - **Any site** (opt-in): the video file or stream (MP4, HLS, DASH) a page plays shows up under
   *Playing on this page*, even on sites the server doesn't know.
 - **YouTube login**: keeps the server on your YouTube login by itself, so your history, feeds,
@@ -39,11 +50,15 @@ streams and signed URLs are handled the same way as in the web app.
 
 ## Install
 
-You need a running server first:
+You need the [desktop app](../README.md#%EF%B8%8F-desktop-app) or a running server first:
 
 ```bash
 docker run -d -p 7845:7845 -v video-grabber-data:/data sami999/video-grabber
 ```
+
+The release folders (and the zips on the desktop releases) are the same for both. The Chrome build
+has a fixed extension ID (`lkfbocjngekkiecahfipagdlajbggeab`), which the desktop app needs to let it
+start the app. Moving from 1.x, Chrome sees 2.0 as a new extension, so its settings start fresh.
 
 ### Chrome, Edge, Brave, Opera
 
@@ -70,9 +85,11 @@ Right-click the toolbar button → **Options** (or the gear in the popup):
 | Setting | Default | |
 |---|---|---|
 | Server address | `http://localhost:7845` | Quick picks for 7845, 8080, 8000 and 8888; any address works, e.g. `http://192.168.1.20:7845` (the browser asks once for permission) |
-| Save files when done | on | Sends finished downloads to your Downloads folder |
+| Save files when done | on | Sends finished downloads to your Downloads folder (Docker server only) |
 | Notifications | on | Queued / ready / failed |
 | YouTube login: keep up to date | on | See [YouTube login](#youtube-login) |
+| Show a download button on videos | on | YouTube, and every site once detection is on; hidden sites are listed under it, click one to bring the button back |
+| Download files with the Video Grabber app | on | Hands browser downloads to the desktop app while it runs (the app's own Settings choose which file types and sizes) |
 | Detect videos on any site | off | See [Any website](#any-website) |
 | Send my login with downloads | off | See [Any website](#any-website) |
 
@@ -112,7 +129,8 @@ downloaded: their video is encrypted, and breaking that is illegal in most count
 
 ## Notes
 
-- The server has no login. Point the extension at a server on your own machine or network.
+- The server has no login. Point the extension at a server on your own machine or network. The
+  desktop app only answers programs on the same computer.
 - "Sign in to confirm you're not a bot" comes from YouTube; upload cookies in the station's
   **Cookies** tab.
 - Chrome wakes the extension's background at most every 30 seconds, so with the popup closed,
@@ -127,7 +145,8 @@ downloaded: their video is encrypted, and breaking that is illegal in most count
 | `src/` | The source both are built from |
 | `src/manifest.base.json` | Shared manifest (Manifest V3); `build.mjs` adds each browser's background setup |
 | `src/popup.*` | The toolbar popup |
-| `src/background.js` | Right-click menu, badge, notifications, auto-save |
+| `src/background.js` | Right-click menu, badge, notifications, auto-save, the video button's lookups, catching downloads |
+| `src/overlay.js` | The download button on videos (a content script, drawn in a closed shadow root) |
 | `src/options.*` | Server address and switches |
 | `src/shared.js` | Settings, API calls, formatting |
 | `src/icons/` | `icon.svg` and the PNG sizes made from it |

@@ -73,6 +73,55 @@ docker compose up -d
 
 </details>
 
+## 🖥️ Desktop app
+
+The same TV wall and API, running natively on Windows and Linux, with no Docker. Download it from
+the [desktop releases](https://github.com/sami999khan999/video-grabber/releases?q=desktop-v&expanded=true):
+
+| | Download | |
+|---|---|---|
+| **Windows** | `Video Grabber_…_x64-setup.exe` or `.msi` | Installs per user, no admin needed |
+| **Linux** | `Video Grabber_…_amd64.AppImage` | `chmod +x` it and run; it updates itself |
+| | `Video Grabber_…_amd64.deb` | Debian, Ubuntu, Mint |
+
+On first start it downloads yt-dlp, FFmpeg and Deno (about 150 MB, checked against their published
+checksums), then keeps yt-dlp up to date every day. On top of what the Docker server does:
+
+- **Files go straight into folders**: Video, Music, Programs, Compressed, Documents and Other under
+  `Downloads/Video Grabber`, each one changeable. Finished downloads have **Show in folder**.
+- **Lives in the tray** and starts with the computer. Closing the window keeps downloads going.
+- **Notifications** when a download is done (**Open file**, **Open folder**) or fails.
+- **A download button on playing videos**, plus **browser downloads handed to the app**, with the
+  [browser extension](#-browser-extension). The extension starts the app when it isn't running.
+- **Several connections per file** for direct downloads, with pause and resume that survive a restart.
+- **Scheduler**: download only between set hours on set days, then do nothing, sleep or shut down.
+  **Start at…** next to Grab holds a single grab until a time.
+- **Clipboard watch**: copy a video or file link anywhere and the app offers to download it.
+
+> [!NOTE]
+> The app uses port **7845**, like the container. Stop the container first (`docker compose down`),
+> or the app tells you the port is taken. The Windows installers aren't code-signed yet, so
+> SmartScreen may warn: **More info → Run anyway**.
+
+Settings and the download list live in `~/.local/share/video-grabber` on Linux and
+`%APPDATA%\video-grabber` on Windows. Linux needs WebKitGTK 4.1 (preinstalled on most desktops;
+the `.deb` pulls it in).
+
+<details>
+<summary><b>Build it yourself</b></summary>
+
+```bash
+cd frontend && NEXT_PUBLIC_API_BASE=/api pnpm build   # the wall the app serves
+cd ../desktop/app && npx @tauri-apps/cli@2 build      # installers in desktop/target/release/bundle
+```
+
+Linux needs `webkit2gtk-4.1` and `libayatana-appindicator` (plus their `-dev` packages on
+Debian/Ubuntu). `cargo run -p vg-server` runs the engine without a window, and
+`desktop/tests/contract.mjs` checks its API against the Django server's. A `desktop-v*` tag builds
+and publishes the installers ([`desktop-release.yml`](.github/workflows/desktop-release.yml)).
+
+</details>
+
 ## ✨ Features
 
 | | |
@@ -121,9 +170,13 @@ docker compose up -d
 ## 🧩 Browser extension
 
 Grab straight from the page you're watching. The extension in [`extension/`](extension/) talks to
-your server: its popup lists every quality for the current tab, queues downloads and shows their
-progress live. A right-click menu, a badge counting active downloads, notifications and auto-save
-to your Downloads folder come with it.
+the desktop app or your server: its popup lists every quality for the current tab, queues downloads
+and shows their progress live. A right-click menu, a badge counting active downloads, notifications
+and auto-save to your Downloads folder come with it.
+
+With the desktop app it also puts a **Download** button on playing videos (click it for the
+qualities, right on the video), hands ordinary browser downloads to the app, and starts the app
+when it isn't running.
 
 On sites the server doesn't know, turn on **Detect videos on any site** in the extension's
 settings: while a page plays, the popup lists the file or stream it loads under **Playing on this

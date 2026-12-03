@@ -7,6 +7,7 @@ mod clipboard;
 mod native;
 mod notify;
 mod tray;
+mod update;
 
 use std::sync::Arc;
 
@@ -69,6 +70,7 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             let handle = app.handle().clone();
             let port = cfg.port;
@@ -115,6 +117,7 @@ fn main() {
             tray::build(&handle, running.clone())?;
             notify::spawn(handle.clone(), running.clone());
             clipboard::spawn(handle.clone(), running.clone());
+            update::spawn(handle.clone(), running.clone());
             Ok(())
         })
         .on_window_event(|window, event| {
