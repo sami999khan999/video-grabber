@@ -1,11 +1,17 @@
 <div align="center">
 
-# 📺 Video Grabber
+### 📺 Video Grabber
 
-### A wall of TVs for [yt-dlp](https://github.com/yt-dlp/yt-dlp)
+<h1>Any video,<br>straight to your disk.</h1>
 
-Paste a video or playlist link, pick any quality (up to 4K) or audio only,
-and watch every download come in live on its own TV.
+Grab videos, whole playlists and audio from YouTube and 1,800+ sites in up to 4K,
+with a download button right on the video and every download live on its own TV.
+
+**Desktop app** for Windows and Linux &nbsp;·&nbsp; **Docker** server &nbsp;·&nbsp; **Chrome** and **Firefox** extension &nbsp;·&nbsp; Private: runs on your machine
+
+| 🎬 Any quality | 📂 Whole playlists | ⬇️ Button on the video | ⚡ Several connections | 🗓️ Scheduler |
+| :---: | :---: | :---: | :---: | :---: |
+| Up to 4K, or MP3 / M4A | Pick videos, or grab them all | One click, inline quality menu | Fast downloads, pause and resume | Download overnight, speed limits |
 
 [![Docker Hub](https://img.shields.io/badge/Docker_Hub-sami999%2Fvideo--grabber-2496ED?logo=docker&logoColor=white)](https://hub.docker.com/r/sami999/video-grabber)
 [![Docker version](https://img.shields.io/docker/v/sami999/video-grabber?sort=semver&logo=docker&logoColor=white&label=version)](https://hub.docker.com/r/sami999/video-grabber/tags)
