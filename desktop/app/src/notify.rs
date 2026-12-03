@@ -97,13 +97,14 @@ pub fn offer(app: &AppHandle, link: &str) {
 
 /// Show a notification; with buttons, wait for the click on a thread of its own
 fn show<T: Send + 'static>(
-    mut n: notify_rust::Notification,
+    n: notify_rust::Notification,
     context: Option<T>,
     on_action: fn(&str, &T),
     actions: &[(&str, &str)],
 ) {
     #[cfg(all(unix, not(target_os = "macos")))]
     if let Some(context) = context {
+        let mut n = n;
         for (id, label) in actions {
             n.action(id, label);
         }
