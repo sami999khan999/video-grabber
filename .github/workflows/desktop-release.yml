@@ -160,3 +160,8 @@ jobs:
               --notes "Used by the desktop app to find updates. Download the app from the desktop-v* releases."
           fi
           gh release upload desktop-updates feed/latest.json --clobber
+          # The website's extension buttons point at these fixed names
+          for target in chrome firefox; do
+            cp video-grabber-extension-$target-*.zip "feed/video-grabber-extension-$target.zip"
+          done
+          gh release upload desktop-updates feed/video-grabber-extension-*.zip --clobber

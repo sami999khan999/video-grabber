@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Video Grabber: any video, straight to your disk</title>
+  <meta name="description" content="Download videos, whole playlists and audio from YouTube and 1,800+ sites in up to 4K. A free desktop app for Windows and Linux, with a download button right on the video.">
+  <meta name="theme-color" content="#062430">
+  <meta property="og:title" content="Video Grabber: any video, straight to your disk">
+  <meta property="og:description" content="Videos, playlists and audio in up to 4K, with a download button right on the video. Windows and Linux.">
+  <meta property="og:image" content="/hero.webp">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@1,900&family=Rubik:wght@500;600;700;800;900&display=swap">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="stage" aria-hidden="true"></div>
+
+  <header class="top">
+    <a class="brand" href="/">
+      <img src="/favicon.svg" alt="" width="34" height="34">
+      <span>Video Grabber</span>
+    </a>
+    <nav>
+      <a href="#features">Features</a>
+      <a href="#how">How it works</a>
+      <a href="#download">Download</a>
+      <a class="gh" data-repo href="https://github.com/sami999khan999/video-grabber">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-copy">
+        <span class="sticker yellow tilt-l">Free &middot; Windows &amp; Linux</span>
+        <h1 class="gold">Any video,<br>straight to your disk.</h1>
+        <p class="lede">Videos, whole playlists and audio from YouTube and 1,800+ sites, in up to 4K.
+          A download button right on the video, every download live on its own TV.</p>
+
+        <div class="cta">
+          <a class="btn yellow big" id="primary" href="/download/auto">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+            <span id="primary-label">Download</span>
+          </a>
+          <a class="btn" href="#download">Other downloads</a>
+        </div>
+        <p class="meta" id="version-line">&nbsp;</p>
+      </div>
+
+      <div class="hero-shot">
+        <div class="frame">
+          <img src="/hero.webp" width="1600" height="900" alt="The Video Grabber window: a pile of TVs and speakers, each busy TV showing a download's live progress, with the download list on the right">
+        </div>
+        <span class="sticker teal tilt-r float-a">3 live</span>
+        <span class="sticker pink tilt-l float-b">Up to 4K</span>
+      </div>
+    </section>
+
+    <section class="strip" aria-label="Highlights">
+      <span>Any quality</span><i></i>
+      <span>Whole playlists</span><i></i>
+      <span>Button on the video</span><i></i>
+      <span>Several connections</span><i></i>
+      <span>Scheduler</span><i></i>
+      <span>Private</span>
+    </section>
+
+    <section id="features" class="features">
+      <h2 class="gold">Everything it does</h2>
+      <div class="grid">
+        <article class="card">
+          <span class="sticker yellow">Any quality</span>
+          <h3>4K, 1080p, or just the audio</h3>
+          <p>Pick a quality and it merges the best video and sound for you. Or keep only the song, as MP3 or M4A.</p>
+        </article>
+        <article class="card">
+          <span class="sticker teal">Playlists</span>
+          <h3>Whole playlists and Mixes</h3>
+          <p>Tick the videos you want or grab them all. Endless Mixes load page by page, as far as you like.</p>
+        </article>
+        <article class="card">
+          <span class="sticker pink">On the video</span>
+          <h3>A button on every video</h3>
+          <p>With the browser extension, a small download button sits on any playing video. Click it for the qualities, right there.</p>
+        </article>
+        <article class="card">
+          <span class="sticker lime">Fast</span>
+          <h3>Several connections at once</h3>
+          <p>Big files come down in parallel pieces. Pause, resume, and pick up after a restart where you left off.</p>
+        </article>
+        <article class="card">
+          <span class="sticker violet">Scheduler</span>
+          <h3>Overnight and on a budget</h3>
+          <p>Start downloads at a set time, cap the speed, and let it work while you sleep.</p>
+        </article>
+        <article class="card">
+          <span class="sticker dark">Private</span>
+          <h3>Runs on your computer</h3>
+          <p>No account, no cloud, no tracking. Your downloads go straight from the site to your disk.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="how" class="how">
+      <div class="how-copy">
+        <h2 class="gold">Three steps</h2>
+        <ol class="steps">
+          <li><b>Install the app.</b> It sits in the tray, starts with your computer and fetches its own tools on first start.</li>
+          <li><b>Add the browser extension</b> for Chrome, Edge, Brave or Firefox. It starts the app when it isn't running.</li>
+          <li><b>Click Download on any video</b>, or paste a link into the app. Copied links get offered too.</li>
+        </ol>
+      </div>
+
+      <!-- The button on a video, drawn rather than screenshotted -->
+      <div class="player" aria-label="The download button on a playing video, with its quality menu open">
+        <div class="screen">
+          <div class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="pill"><span>Download</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></div>
+          <div class="menu">
+            <div class="menu-head"><b>Late Night Transmissions (3)</b><small>From Late Night Transmissions</small></div>
+            <div class="seg"><span class="on">This video</span><span>All 24</span></div>
+            <div class="presets">
+              <span><b>Best</b><small>Highest quality</small></span>
+              <span><b>1080p</b><small>Full HD</small></span>
+              <span><b>720p</b><small>HD, smaller</small></span>
+              <span><b>MP3</b><small>Audio only</small></span>
+            </div>
+          </div>
+        </div>
+        <div class="controls" aria-hidden="true"><i class="play"></i><i class="track"><i></i></i></div>
+      </div>
+    </section>
+
+    <section class="shot">
+      <div class="frame">
+        <img src="/playlist.webp" width="1400" height="788" loading="lazy" alt="Picking videos from a playlist in Video Grabber, with quality chips from Best and 4K down to MP3">
+      </div>
+    </section>
+
+    <section id="download" class="download">
+      <h2 class="gold">Download</h2>
+      <p class="sub" id="release-line">The desktop app, the browser extension, or the server for your own machine.</p>
+
+      <div class="dl-grid">
+        <article class="card dl" data-os="windows">
+          <div class="dl-head">
+            <svg viewBox="0 0 24 24" aria-hidden="true" class="os"><path d="M3 5.5 10 4.5v7H3zM11 4.3 21 3v8.5H11zM3 12.5h7v7l-7-1zM11 12.5h10V21l-10-1.4z"/></svg>
+            <div><h3>Windows</h3><small>Windows 10 and 11, 64-bit</small></div>
+          </div>
+          <a class="btn yellow" href="/download/windows">Installer (.exe)</a>
+          <a class="alt" href="/download/windows-msi">or the .msi package</a>
+          <p class="note">No admin needed. Not code-signed yet: if SmartScreen warns, choose <i>More info &rarr; Run anyway</i>.</p>
+        </article>
+
+        <article class="card dl" data-os="linux">
+          <div class="dl-head">
+            <svg viewBox="0 0 24 24" aria-hidden="true" class="os"><path d="M12 2c-2.2 0-3.6 1.9-3.6 4.6 0 1.4.3 2.3-.5 3.6C6.6 12 5 14 5 16.5c0 .8.2 1.4.5 1.9-.6.4-1.5.8-1.5 1.6 0 1.2 2.1 1.2 3.4 1.6 1.1.4 1.8.9 2.6.9.7 0 1.2-.4 1.6-.9h.8c.4.5.9.9 1.6.9.8 0 1.5-.5 2.6-.9 1.3-.4 3.4-.4 3.4-1.6 0-.8-.9-1.2-1.5-1.6.3-.5.5-1.1.5-1.9 0-2.5-1.6-4.5-2.9-6.3-.8-1.3-.5-2.2-.5-3.6C15.6 3.9 14.2 2 12 2z"/></svg>
+            <div><h3>Linux</h3><small>Any distribution, 64-bit</small></div>
+          </div>
+          <a class="btn yellow" href="/download/linux">AppImage</a>
+          <a class="alt" href="/download/linux-deb">or the .deb (Debian, Ubuntu, Mint)</a>
+          <p class="note">Make the AppImage executable and run it. It updates itself.</p>
+        </article>
+
+        <article class="card dl">
+          <div class="dl-head">
+            <svg viewBox="0 0 24 24" aria-hidden="true" class="os"><path d="M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3h7z"/></svg>
+            <div><h3>Browser extension</h3><small>The button on every video</small></div>
+          </div>
+          <a class="btn" href="/download/chrome">Chrome, Edge, Brave</a>
+          <a class="btn" href="/download/firefox">Firefox</a>
+          <p class="note">Unzip it, open <i>Extensions</i>, turn on <i>Developer mode</i> and choose <i>Load unpacked</i>.</p>
+        </article>
+      </div>
+
+      <details class="card docker">
+        <summary><span class="sticker teal">Server</span> Run it with Docker instead</summary>
+        <p>The same app as a server, for a home server or NAS. Open <code>http://localhost:7845</code> after:</p>
+        <div class="code">
+          <pre><code id="docker-cmd">docker run -d --name video-grabber -p 7845:7845 -v video-grabber-data:/data sami999/video-grabber:latest</code></pre>
+          <button class="btn small" type="button" data-copy="docker-cmd">Copy</button>
+        </div>
+      </details>
+    </section>
+
+    <section class="faq">
+      <h2 class="gold">Questions</h2>
+      <details class="card"><summary>Does it update itself?</summary>
+        <p>Yes. The app checks for a new version twice a day and installs it when no download is running, then picks up where it was. The AppImage and both Windows installers update; the .deb updates through a new download.</p></details>
+      <details class="card"><summary>What does it need?</summary>
+        <p>Nothing else. On first start it downloads yt-dlp, FFmpeg and Deno, the tools that do the work. yt-dlp can be updated from Settings in one click.</p></details>
+      <details class="card"><summary>Is anything sent anywhere?</summary>
+        <p>No. There is no account and no tracking. Downloads go from the site to your disk, and the extension only talks to the app on your own computer.</p></details>
+      <details class="card"><summary>Which sites work?</summary>
+        <p>YouTube and the 1,800+ sites yt-dlp knows by name. With the extension, most other sites that play a video file or stream work too.</p></details>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span><img src="/favicon.svg" alt="" width="20" height="20"> Video Grabber</span>
+    <span id="foot-version"></span>
+    <a data-repo href="https://github.com/sami999khan999/video-grabber">Source on GitHub</a>
+    <small>Download only what you have the right to. Respect each site's terms.</small>
+  </footer>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>

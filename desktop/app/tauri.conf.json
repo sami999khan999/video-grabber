@@ -45,6 +45,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEY0NDdBNkREN0JCNjZGMjQKUldRa2I3WjczYVpIOU5EeW4zKzJxVngzKzZWazFBS1FPSHYwSndwR0ZMTGkwdUVaNkI1L3EvbFcK",
       "endpoints": [
+        "https://video-grabber.prodigycorp.workers.dev/updates/latest.json",
         "https://github.com/sami999khan999/video-grabber/releases/download/desktop-updates/latest.json"
       ],
       "windows": {

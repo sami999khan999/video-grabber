@@ -7,7 +7,7 @@
 Grab videos, whole playlists and audio from YouTube and 1,800+ sites in up to 4K,
 with a download button right on the video and every download live on its own TV.
 
-**Desktop app** for Windows and Linux &nbsp;·&nbsp; **Docker** server &nbsp;·&nbsp; **Chrome** and **Firefox** extension &nbsp;·&nbsp; Private: runs on your machine
+**[Download](https://video-grabber.prodigycorp.workers.dev)** &nbsp;·&nbsp; **Desktop app** for Windows and Linux &nbsp;·&nbsp; **Docker** server &nbsp;·&nbsp; **Chrome** and **Firefox** extension &nbsp;·&nbsp; Private: runs on your machine
 
 | 🎬 Any quality | 📂 Whole playlists | ⬇️ Button on the video | ⚡ Several connections | 🗓️ Scheduler |
 | :---: | :---: | :---: | :---: | :---: |
