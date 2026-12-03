@@ -1,4 +1,5 @@
-// Fills in the newest release (from /api/latest) and points the main button at the visitor's system.
+// The page's moving parts: the release info, the tuner, the channel shown as you scroll, the
+// teletext clock and the copy button.
 (() => {
   const $ = (id) => document.getElementById(id);
   const ua = navigator.userAgent.toLowerCase();
@@ -10,21 +11,76 @@
       : null;
   const NAMES = { windows: "Windows", linux: "Linux" };
 
+  // --- the main button ---
   const primary = $("primary");
   if (system) {
     $("primary-label").textContent = `Download for ${NAMES[system]}`;
     primary.href = `/download/${system}`;
-    document.querySelector(`.dl[data-os="${system}"]`)?.classList.add("mine");
   } else {
-    // Phones, Macs: show every option instead of guessing
-    $("primary-label").textContent = "Download for Windows or Linux";
-    primary.href = "#download";
+    // Phones and Macs: show every option instead of guessing
+    $("primary-label").textContent = "See the downloads";
+    primary.href = "#get";
+    // ...which is what the second button does too
+    $("all-downloads").hidden = true;
   }
 
+  // --- the tuner ---
+  const tabs = [...document.querySelectorAll(".tune")];
+  const CH = { windows: "4.1", linux: "4.2", browser: "4.3", docker: "4.4" };
+  const tune = (name, focus = false) => {
+    for (const tab of tabs) {
+      const on = tab.dataset.tune === name;
+      tab.setAttribute("aria-selected", String(on));
+      tab.tabIndex = on ? 0 : -1;
+      if (on && focus) tab.focus();
+    }
+    document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("on", p.dataset.panel === name));
+    $("tuned-ch").textContent = CH[name];
+  };
+  tabs.forEach((tab, i) => {
+    tab.addEventListener("click", () => tune(tab.dataset.tune));
+    tab.addEventListener("keydown", (e) => {
+      const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      tune(tabs[(i + step + tabs.length) % tabs.length].dataset.tune, true);
+    });
+  });
+  if (system) document.querySelector(`.tune[data-tune="${system}"]`)?.classList.add("mine");
+  tune(system || "windows");
+
+  // --- which channel is on screen ---
+  const rail = [...document.querySelectorAll(".ch")];
+  const now = $("channel-now");
+  const seen = new Map();
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) seen.set(entry.target.dataset.ch, entry.intersectionRatio);
+      const best = [...seen.entries()].sort((a, b) => b[1] - a[1])[0];
+      if (!best || best[1] === 0) return;
+      now.textContent = `CH ${best[0]}`;
+      rail.forEach((a) => a.classList.toggle("active", a.dataset.ch === best[0]));
+    },
+    { threshold: [0, 0.15, 0.3, 0.5, 0.7, 1] },
+  );
+  document.querySelectorAll("main > section[data-ch]").forEach((s) => observer.observe(s));
+
+  // --- teletext clock ---
+  const clock = $("ttx-clock");
+  const pad = (n) => String(n).padStart(2, "0");
+  const tick = () => {
+    const d = new Date();
+    clock.textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  };
+  tick();
+  setInterval(tick, 1000);
+
+  // --- the newest release ---
   const formatDate = (iso) => {
     const d = new Date(iso);
     return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
   };
+  const link = (href, text) => Object.assign(document.createElement("a"), { href, textContent: text });
 
   fetch("/api/latest")
     .then((r) => r.json())
@@ -32,23 +88,24 @@
       document.querySelectorAll("[data-repo]").forEach((a) => (a.href = info.repo));
       if (!info.available) {
         document.body.classList.add("unreleased");
+        document.querySelectorAll("[data-needs-release]").forEach((a) => a.setAttribute("aria-disabled", "true"));
         $("version-line").textContent = "The first desktop release is on its way.";
-        const line = $("release-line");
-        line.replaceChildren("The desktop release is on its way. Until then, run it with Docker or ", Object.assign(document.createElement("a"), { href: info.releases, textContent: "watch the releases" }), ".");
-        primary.href = "#download";
+        $("release-line").replaceChildren("The desktop release is on its way. Until then, run it as a server, or ", link(info.releases, "watch the releases"), ".");
         $("primary-label").textContent = "Coming soon";
+        primary.href = "#get";
+        tune("docker");
         return;
       }
       const date = info.date ? ` · ${formatDate(info.date)}` : "";
-      $("version-line").replaceChildren(
-        `Version ${info.version}${date} · `,
-        Object.assign(document.createElement("a"), { href: info.release, textContent: "What's new" }),
-      );
+      $("version-line").replaceChildren(`Version ${info.version}${date} · `, link(info.release, "What's new"));
+      const pill = $("version-pill");
+      pill.textContent = `v${info.version}`;
+      pill.hidden = false;
       $("foot-version").textContent = `Version ${info.version}`;
     })
     .catch(() => {});
 
-  // Copy buttons
+  // --- copy ---
   document.querySelectorAll("[data-copy]").forEach((button) => {
     button.addEventListener("click", async () => {
       try {
