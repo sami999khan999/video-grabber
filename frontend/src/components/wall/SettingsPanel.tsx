@@ -157,14 +157,14 @@ export function SettingsPanel({ version }: SettingsPanelProps) {
       </Section>
 
       <Section
-        title="Catch browser downloads"
-        note="With the browser extension: files like these go to the app instead of the browser, over several connections. Alt-click a link to keep it in the browser."
+        title="Catch video downloads"
+        note="With the browser extension: video files the browser would download go to the app instead, over several connections. Everything else stays with the browser. Alt-click a link to keep it there."
         toggle={{ on: settings.catch.enabled, label: "Catch downloads", onChange: (enabled) => save.mutate({ catch: { ...settings.catch, enabled } }) }}
       >
         <div className={`space-y-3 ${settings.catch.enabled ? "" : "pointer-events-none opacity-50"}`}>
           <BlurInput
             key={settings.catch.extensions.join(" ")}
-            label="File types"
+            label="Video file types"
             value={settings.catch.extensions.join(" ")}
             onCommit={(text) =>
               save.mutate({
@@ -194,7 +194,7 @@ export function SettingsPanel({ version }: SettingsPanelProps) {
 
       <Section
         title="Clipboard"
-        note="Copy a video or file link anywhere and the app offers to download it."
+        note="Copy a video link anywhere and the app offers to download it."
         toggle={{ on: settings.clipboard, label: "Watch the clipboard", onChange: (clipboard) => save.mutate({ clipboard }) }}
       />
 

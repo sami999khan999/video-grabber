@@ -210,8 +210,8 @@ chrome.webRequest.onHeadersReceived.addListener(
 );
 
 const recordMedia = serialMedia(async (details, { manifest, type, size }) => {
-  const { server } = await VG.getSettings();
-  if (details.url.startsWith(server)) return;
+  const { server, detect } = await VG.getSettings();
+  if (!detect || details.url.startsWith(server)) return;
 
   let tab;
   try {
@@ -301,40 +301,8 @@ chrome.runtime.onMessage.addListener((message, _sender, reply) => {
 });
 
 // --- the floating "Download" button on videos ---------------------------------------------
-// overlay.js runs on YouTube always (the extension may read it anyway) and on every site once
-// "any site" is allowed. It asks here for the formats; the lookup works like the right-click menu.
-
-const OVERLAY_ID = "vg-overlay";
-
-async function registerOverlay() {
-  try {
-    await chrome.scripting.unregisterContentScripts({ ids: [OVERLAY_ID] });
-  } catch {
-    // wasn't registered
-  }
-  const { overlay } = await VG.getSettings();
-  if (!overlay) return;
-  const matches = (await VG.hasAllSites()) ? ["http://*/*", "https://*/*"] : ["https://*.youtube.com/*"];
-  const script = { id: OVERLAY_ID, js: ["overlay.js"], matches, allFrames: true, runAt: "document_idle", persistAcrossSessions: true };
-  // Players in about:blank and srcdoc frames too (Chrome); browsers that don't know an option refuse it
-  const tries = [{ ...script, matchOriginAsFallback: true }, script, { id: script.id, js: script.js, matches, allFrames: true, runAt: "document_idle" }];
-  for (const attempt of tries) {
-    try {
-      await chrome.scripting.registerContentScripts([attempt]);
-      return;
-    } catch {
-      // try the next, plainer one
-    }
-  }
-}
-
-chrome.runtime.onInstalled.addListener(registerOverlay);
-chrome.runtime.onStartup.addListener(registerOverlay);
-chrome.permissions.onAdded.addListener(registerOverlay);
-chrome.permissions.onRemoved.addListener(registerOverlay);
-chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && changes.overlay) registerOverlay();
-});
+// overlay.js runs on every site (manifest content script). It asks here for the formats; the
+// lookup works like the right-click menu.
 
 /** The overlay's lookups, kept for the click that follows (per tab) */
 const overlayKey = (tabId) => `overlay:${tabId}`;
@@ -378,13 +346,16 @@ async function overlayGrab({ choice }, tab) {
   const status = await VG.serverStatus().catch(() => null);
   let items;
   if (choice.pick) {
-    // The playlist picker of the app window (desktop) or the web app
+    // The TV wall's playlist picker, in a tab next to this one
     const link = source.webpage_url;
-    if (VG.isDesktop(status)) await VG.api("/app/show/", { method: "POST", body: { url: link } });
-    else chrome.tabs.create({ url: `${(await VG.getSettings()).server}/?url=${encodeURIComponent(link)}` });
+    chrome.tabs.create({ url: `${(await VG.getSettings()).server}/?url=${encodeURIComponent(link)}`, index: tab.index + 1 });
     return { ok: true, opened: true };
   }
-  if (source.kind === "playlist") {
+  const current = source.kind === "playlist" && choice.scope === "current" && source.entries.find((e) => e.id === source.current);
+  if (current) {
+    // Just the video playing inside the playlist (a Mix, an album)
+    items = [{ url: current.url, format_id: choice.format_id, label: choice.label, title: current.title, thumbnail: current.thumbnail, cookies }];
+  } else if (source.kind === "playlist") {
     items = source.entries.map((e) => ({ url: e.url, format_id: choice.format_id, label: choice.label, title: e.title, thumbnail: e.thumbnail, group: source.title }));
   } else if (source.kind === "media") {
     const m = source.entries[choice.index];
@@ -403,7 +374,7 @@ async function overlayGrab({ choice }, tab) {
   }
   const { jobs } = await VG.api("/jobs/", { method: "POST", body: { items } });
   await track(jobs.map((j) => j.id));
-  notify("queued", items.length > 1 ? `Queued ${items.length} videos` : "Queued", `${source.title || tab.title} · ${choice.label}`);
+  notify("queued", items.length > 1 ? `Queued ${items.length} videos` : "Queued", `${(current && current.title) || source.title || tab.title} · ${choice.label}`);
   return { ok: true, count: jobs.length };
 }
 
@@ -441,10 +412,10 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   return false;
 });
 
-// --- catch browser downloads ---------------------------------------------------------------
-// With the desktop app running, ordinary downloads (archives, installers, documents, videos …)
-// go to the app instead: it fetches them over several connections into its folders. Alt-click
-// on a link, or the switch in Settings, lets the browser keep a download.
+// --- catch video downloads -----------------------------------------------------------------
+// With the desktop app running, video files the browser would download go to the app instead:
+// it fetches them over several connections into its Video folder. Everything else stays with the
+// browser. Alt-click on a link, or the switch in Settings, keeps a video in the browser too.
 
 // Addresses the browser should download itself (re-issued downloads, auto-saves, alt-clicks)
 const passThrough = new Set();
@@ -456,6 +427,10 @@ async function catchSettings() {
   catchRules = { at: Date.now(), value: value.catch || null };
   return catchRules.value;
 }
+
+// Video Grabber is for video: archives, installers, documents and the like always stay with the
+// browser, whatever list the app has
+const VIDEO_EXT = new Set(["mp4", "mkv", "webm", "avi", "mov", "m4v", "flv", "wmv", "mpg", "mpeg", "ts", "m2ts", "3gp", "ogv"]);
 
 const extensionOf = (name) => (name.toLowerCase().match(/\.(tar\.(?:gz|xz|bz2|zst)|[a-z0-9]{1,8})$/)?.[1] || "").replace(/^tar\./, "");
 const baseName = (path) => (path || "").split(/[\\/]/).pop();
@@ -481,7 +456,8 @@ async function shouldCatch(item) {
   if (!rules?.enabled) return null;
   const name = baseName(item.filename) || baseName(decodeURIComponent(new URL(url).pathname));
   const ext = extensionOf(name);
-  if (!ext || !rules.extensions.includes(ext)) return null;
+  if (!ext || !VIDEO_EXT.has(ext) || !rules.extensions.includes(ext)) return null;
+  if (item.mime && !/^(video\/|application\/(octet-stream|x-mpegurl|vnd\.apple\.mpegurl|x-matroska|mp4))/i.test(item.mime)) return null;
   const size = item.totalBytes > 0 ? item.totalBytes : item.fileSize > 0 ? item.fileSize : 0;
   if (size && size < (rules.min_size_mb || 0) * 1024 * 1024) return null;
   return { url, name, ext, size };

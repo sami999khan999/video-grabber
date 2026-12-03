@@ -15,8 +15,10 @@ var VG = (() => {
     // The floating "Download" button on playing videos, and the sites it stays off
     overlay: true,
     overlayHidden: [],
-    // Hand ordinary browser downloads to the desktop app (it fetches them over several connections)
+    // Hand video files the browser would download to the desktop app (several connections)
     catchDownloads: true,
+    // Notice the video files and streams pages play (kept in the browser until Grab)
+    detect: true,
   };
 
   // The desktop app's native messaging host (it starts the app when the extension asks)
@@ -77,10 +79,15 @@ var VG = (() => {
     return syncYouTubeLogin();
   };
 
-  // Seeing videos on any site needs the browser's OK for all sites (asked from Settings)
+  // Every site is in the manifest (the download button works everywhere); seeing what pages play is
+  // a switch on top. Firefox lets people withdraw site access, so it's checked too.
   const ALL_SITES = { origins: ["http://*/*", "https://*/*"] };
-  const hasAllSites = () => chrome.permissions.contains(ALL_SITES);
-  const requestAllSites = () => chrome.permissions.request(ALL_SITES);
+  const hasAllSites = async () => (await getSettings()).detect && (await chrome.permissions.contains(ALL_SITES));
+  const requestAllSites = async () => {
+    const granted = await chrome.permissions.request(ALL_SITES);
+    if (granted) await chrome.storage.local.set({ detect: true });
+    return granted;
+  };
 
   // Videos the background script saw a tab load, newest first
   const mediaKey = (tabId) => `media:${tabId}`;

@@ -91,12 +91,13 @@ checksums), then keeps yt-dlp up to date every day. On top of what the Docker se
   `Downloads/Video Grabber`, each one changeable. Finished downloads have **Show in folder**.
 - **Lives in the tray** and starts with the computer. Closing the window keeps downloads going.
 - **Notifications** when a download is done (**Open file**, **Open folder**) or fails.
-- **A download button on playing videos**, plus **browser downloads handed to the app**, with the
-  [browser extension](#-browser-extension). The extension starts the app when it isn't running.
+- **A download button on every playing video** (this video or the whole playlist), plus **video
+  downloads handed to the app**, with the [browser extension](#-browser-extension). The extension
+  starts the app when it isn't running.
 - **Several connections per file** for direct downloads, with pause and resume that survive a restart.
 - **Scheduler**: download only between set hours on set days, then do nothing, sleep or shut down.
   **Start at…** next to Grab holds a single grab until a time.
-- **Clipboard watch**: copy a video or file link anywhere and the app offers to download it.
+- **Clipboard watch**: copy a video link anywhere and the app offers to download it.
 
 > [!NOTE]
 > The app uses port **7845**, like the container. Stop the container first (`docker compose down`),
@@ -174,9 +175,9 @@ the desktop app or your server: its popup lists every quality for the current ta
 and shows their progress live. A right-click menu, a badge counting active downloads, notifications
 and auto-save to your Downloads folder come with it.
 
-With the desktop app it also puts a **Download** button on playing videos (click it for the
-qualities, right on the video), hands ordinary browser downloads to the app, and starts the app
-when it isn't running.
+It puts a **Download** button on every playing video (click it for the qualities, right on the
+video). With the desktop app it also hands video files the browser would download to the app, and
+starts the app when it isn't running.
 
 On sites the server doesn't know, turn on **Detect videos on any site** in the extension's
 settings: while a page plays, the popup lists the file or stream it loads under **Playing on this

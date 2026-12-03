@@ -32,16 +32,23 @@
     "alarms",
     "webRequest",
     "cookies",
-    "scripting",
     "nativeMessaging"
   ],
   "host_permissions": [
-    "http://localhost/*",
-    "http://127.0.0.1/*",
-    "https://*.youtube.com/*"
-  ],
-  "optional_host_permissions": [
     "http://*/*",
     "https://*/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "overlay.js"
+      ],
+      "all_frames": true,
+      "run_at": "document_idle"
+    }
   ]
 }

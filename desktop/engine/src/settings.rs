@@ -100,7 +100,16 @@ pub struct Catch {
     pub min_size_mb: f64,
 }
 
+/// Video Grabber is for video: only video files are taken from the browser (and offered from the
+/// clipboard). Archives, installers and documents stay with the browser's own downloads.
 pub const CATCH_EXTENSIONS: &[&str] = &[
+    "mp4", "mkv", "webm", "avi", "mov", "m4v", "flv", "wmv", "mpg", "mpeg", "ts", "m2ts", "3gp",
+    "ogv",
+];
+
+/// The list 1.0.0 builds shipped with (any file type); a settings file still holding it gets the
+/// video-only one
+const OLD_CATCH_EXTENSIONS: &[&str] = &[
     "zip", "rar", "7z", "gz", "xz", "bz2", "tar", "zst", "iso", "exe", "msi", "deb", "rpm",
     "appimage", "dmg", "apk", "pdf", "epub", "mp4", "mkv", "webm", "avi", "mov", "m4v", "mp3",
     "m4a", "flac", "wav", "ogg", "opus",
@@ -159,6 +168,9 @@ impl Store {
             .unwrap_or_default();
         if settings.folders.video.is_empty() {
             settings.folders = Folders::default();
+        }
+        if settings.catch.extensions.iter().map(String::as_str).eq(OLD_CATCH_EXTENSIONS.iter().copied()) {
+            settings.catch.extensions = Catch::default().extensions;
         }
         Store { path, inner: RwLock::new(settings), changed: tokio::sync::watch::channel(0).0 }
     }
@@ -284,6 +296,17 @@ fn merge(base: &mut Value, patch: &Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_catch_list_becomes_video_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, json!({"catch": {"enabled": true, "extensions": OLD_CATCH_EXTENSIONS, "min_size_mb": 1}}).to_string()).unwrap();
+        assert_eq!(Store::load(path.clone()).get().catch.extensions, CATCH_EXTENSIONS);
+        // A list the user chose stays
+        std::fs::write(&path, json!({"catch": {"extensions": ["zip", "mp4"]}}).to_string()).unwrap();
+        assert_eq!(Store::load(path).get().catch.extensions, ["zip", "mp4"]);
+    }
 
     #[test]
     fn kbps_like_python_int() {

@@ -22,6 +22,8 @@ const targets = {
     ...base,
     key: CHROME_KEY,
     background: { service_worker: "background.js" },
+    // Players in about:blank and srcdoc frames too
+    content_scripts: base.content_scripts.map((c) => ({ ...c, match_origin_as_fallback: true })),
   },
   firefox: {
     ...base,

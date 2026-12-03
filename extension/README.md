@@ -21,9 +21,9 @@ Brave, Opera and Firefox.
 
 ## What it does
 
-- **Download button on videos**: a small button on the corner of any playing video; click it for
-  the qualities (or the whole playlist) right there. On YouTube always, on every site once *Detect
-  videos* is on. **Hide on this site** in its menu turns it off for one site.
+- **Download button on videos**: a small button on the corner of any playing video, on every site;
+  click it for the qualities right there. Inside a playlist or Mix it offers **This video** or
+  **All N**. **Hide on this site** in its menu turns it off for one site.
 - **Popup**: reads the page you're on and lists every quality the server finds (4K to 144p, 60fps/HDR,
   MP4/MKV, sizes) plus M4A, Opus and MP3. Playlists show their videos with one quality for all.
 - **Live progress**: speed, time left, merge/convert step; save, cancel or retry from the list.
@@ -34,9 +34,9 @@ Brave, Opera and Firefox.
 - **Auto-save** (Docker server): downloads you start from the extension go straight to your
   Downloads folder. The desktop app saves into its own folders instead, and finished downloads get
   **Show in folder**.
-- **Catch browser downloads** (desktop app): archives, installers, documents and videos the browser
-  would download go to the app instead, over several connections. Alt-click a link to keep it in the
-  browser. Only while the app runs; otherwise the browser downloads as usual.
+- **Catch video downloads** (desktop app): video files the browser would download go to the app
+  instead, over several connections. Everything else (archives, installers, documents) stays with
+  the browser. Alt-click a link to keep a video in the browser too. Only while the app runs.
 - **Starts the app**: with the desktop app installed, the extension starts it when it isn't running
   (and the popup's **Start Video Grabber** button does it on request).
 - **Any site** (opt-in): the video file or stream (MP4, HLS, DASH) a page plays shows up under
@@ -88,9 +88,9 @@ Right-click the toolbar button → **Options** (or the gear in the popup):
 | Save files when done | on | Sends finished downloads to your Downloads folder (Docker server only) |
 | Notifications | on | Queued / ready / failed |
 | YouTube login: keep up to date | on | See [YouTube login](#youtube-login) |
-| Show a download button on videos | on | YouTube, and every site once detection is on; hidden sites are listed under it, click one to bring the button back |
-| Download files with the Video Grabber app | on | Hands browser downloads to the desktop app while it runs (the app's own Settings choose which file types and sizes) |
-| Detect videos on any site | off | See [Any website](#any-website) |
+| Show a download button on videos | on | Every site; hidden sites are listed under it, click one to bring the button back |
+| Download video files with the Video Grabber app | on | Hands video files the browser would download to the desktop app while it runs |
+| Detect videos on any site | on | See [Any website](#any-website) |
 | Send my login with downloads | off | See [Any website](#any-website) |
 
 ## YouTube login
@@ -113,12 +113,12 @@ The server only uses the login when YouTube insists. A spare account is safest. 
 
 ## Any website
 
-The server recognises about 1,800 sites by name. For everything else, Settings has two switches,
-both off until you turn them on:
+The server recognises about 1,800 sites by name. For everything else, Settings has two switches
+(detection is on by default, sending logins is off):
 
 | Switch | What it does |
 |---|---|
-| **Detect videos playing on any site** | Lets the extension see the video files and streams a page loads (it asks the browser for access to all sites). Play the video for a moment, open the popup, and grab it from *Playing on this page*; streams also have **Qualities**. Pieces of streams, tiny clips (previews, ads) and YouTube's own servers are left out. Nothing leaves the browser until you press Grab |
+| **Detect videos playing on any site** | Lets the extension see the video files and streams a page loads. Play the video for a moment, open the popup, and grab it from *Playing on this page*; streams also have **Qualities**. Pieces of streams, tiny clips (previews, ads) and YouTube's own servers are left out. Nothing leaves the browser until you press Grab |
 | **Send my login for that site with each download** | For videos that only play while you're logged in. Your cookies for that one site go to your server with the download, are used for it and deleted straight after; never stored, listed or logged. Only use it with a server you run yourself |
 
 The page's address goes along as `Referer`, because many sites refuse video requests that don't

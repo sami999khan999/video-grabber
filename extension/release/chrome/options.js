@@ -117,16 +117,15 @@ $("detect").addEventListener("change", async (e) => {
       ? "On. Play a video, then open the popup: what the page plays shows up under \"Playing on this page\"."
       : "The browser wasn't allowed to see other sites, so detection stays off.");
   } else {
-    await chrome.permissions.remove(VG.ALL_SITES);
+    await chrome.storage.local.set({ detect: false });
     showAny(true, "Off. The extension no longer sees what other sites load.");
   }
 });
 
 $("sendCookies").addEventListener("change", async (e) => {
   await chrome.storage.local.set({ sendCookies: e.target.checked });
-  const reach = await VG.hasAllSites();
   showAny(true, e.target.checked
-    ? `On. Your login for a video's site goes with that download only.${reach ? "" : " Turn on detection too, so the extension can read logins for sites other than localhost."}`
+    ? "On. Your login for a video's site goes with that download only."
     : "Off. Downloads go without your logins.");
 });
 

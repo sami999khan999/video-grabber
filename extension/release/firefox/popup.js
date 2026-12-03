@@ -147,6 +147,9 @@ async function checkServer() {
   try {
     const status = await VG.serverStatus({ fresh: true });
     state.desktop = VG.isDesktop(status);
+    // The app runs on this computer: its name says more than an address
+    $("server-label").textContent = state.desktop ? "Desktop app" : new URL(state.server).host;
+    $("server-label").title = state.server;
     setLink(true);
     renderJobs();
     const parallel = status.max_parallel ? `${status.max_parallel} parallel` : "all at once";
@@ -232,17 +235,9 @@ function renderOffline() {
   );
 }
 
-async function openStation() {
+function openStation() {
+  // The TV wall in a browser tab, at this link when there is one (the app serves it too)
   const link = state.source?.webpage_url || "";
-  if (state.desktop) {
-    // The app's own window, at this link when there is one
-    try {
-      await VG.api("/app/show/", { method: "POST", body: link ? { url: link } : {} });
-      return window.close();
-    } catch {
-      // fall back to the browser
-    }
-  }
   chrome.tabs.create({ url: link ? `${state.server}/?url=${encodeURIComponent(link)}` : state.server });
 }
 
