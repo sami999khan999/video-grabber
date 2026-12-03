@@ -1,5 +1,5 @@
-//! Clipboard watch: a copied video link (a site yt-dlp knows) or a file link (an extension the
-//! "catch downloads" rules list) brings up a "Download this link?" notification. Checked once a
+//! Clipboard watch: a copied video link (a site yt-dlp knows) or a link to a video file (a type
+//! on the "catch downloads" list) brings up a "Download this link?" notification. Checked once a
 //! second; off with `clipboard: false` in the settings.
 
 use std::sync::Arc;

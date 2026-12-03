@@ -215,11 +215,7 @@ const EXACT = new Set(["info GET", "text/plain", "settings bad", "cookies empty"
 const ctx = { django: {}, desktop: {} };
 for (const [name, step] of steps) {
   const [a, b] = [await step(DJANGO, ctx.django), await step(DESKTOP, ctx.desktop)];
-  // Django's exception handler sends its error bodies (405, 415, …) with status 200, the code
-  // only inside the body; the desktop sends the real status with the same body
-  const djangoStatus = a.status === 200 && a.body?.ok === false ? a.body.error?.status_code : a.status;
-  if (djangoStatus !== b.status) problems.push(`${name}: status ${a.status} in Django, ${b.status} in desktop`);
-  else if (djangoStatus !== a.status) notes.add(`${name}: Django says ${a.status} for its ${djangoStatus} error; desktop says ${b.status}`);
+  if (a.status !== b.status) problems.push(`${name}: status ${a.status} in Django, ${b.status} in desktop`);
   if (name === "no slash") {
     const [la, lb] = [a.headers.get("location"), b.headers.get("location")];
     if (la !== lb) problems.push(`${name}: redirects to ${la} in Django, ${lb} in desktop`);

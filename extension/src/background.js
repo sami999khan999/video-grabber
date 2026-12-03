@@ -429,8 +429,8 @@ async function catchSettings() {
 }
 
 // Video Grabber is for video: archives, installers, documents and the like always stay with the
-// browser, whatever list the app has
-const VIDEO_EXT = new Set(["mp4", "mkv", "webm", "avi", "mov", "m4v", "flv", "wmv", "mpg", "mpeg", "ts", "m2ts", "3gp", "ogv"]);
+// browser, whatever list the app has. The same list as VIDEO_EXTENSIONS in the engine's settings.rs.
+const VIDEO_EXT = new Set(["mp4", "mkv", "webm", "avi", "mov", "m4v", "flv", "wmv", "mpg", "mpeg", "ts", "m2ts", "3gp", "ogv", "mts", "vob", "f4v", "asf", "rm", "rmvb", "divx", "mxf"]);
 
 const extensionOf = (name) => (name.toLowerCase().match(/\.(tar\.(?:gz|xz|bz2|zst)|[a-z0-9]{1,8})$/)?.[1] || "").replace(/^tar\./, "");
 const baseName = (path) => (path || "").split(/[\\/]/).pop();

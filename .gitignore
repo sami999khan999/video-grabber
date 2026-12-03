@@ -26,6 +26,8 @@ yarn-error.log*
 node_modules/
 **/node_modules/
 dist/
+# ...except the desktop app's bundled page (its frontendDist)
+!desktop/app/dist/
 build/
 out/
 .next/

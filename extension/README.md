@@ -39,7 +39,7 @@ Brave, Opera and Firefox.
   the browser. Alt-click a link to keep a video in the browser too. Only while the app runs.
 - **Starts the app**: with the desktop app installed, the extension starts it when it isn't running
   (and the popup's **Start Video Grabber** button does it on request).
-- **Any site** (opt-in): the video file or stream (MP4, HLS, DASH) a page plays shows up under
+- **Any site**: the video file or stream (MP4, HLS, DASH) a page plays shows up under
   *Playing on this page*, even on sites the server doesn't know.
 - **YouTube login**: keeps the server on your YouTube login by itself, so your history, feeds,
   private playlists and YouTube's "confirm you're not a bot" check just work. No cookies.txt
@@ -84,7 +84,7 @@ Right-click the toolbar button → **Options** (or the gear in the popup):
 
 | Setting | Default | |
 |---|---|---|
-| Server address | `http://localhost:7845` | Quick picks for 7845, 8080, 8000 and 8888; any address works, e.g. `http://192.168.1.20:7845` (the browser asks once for permission) |
+| Server address | `http://localhost:7845` | Quick picks for 7845, 8080, 8000 and 8888; any address works, e.g. `http://192.168.1.20:7845` (Firefox asks once for permission) |
 | Save files when done | on | Sends finished downloads to your Downloads folder (Docker server only) |
 | Notifications | on | Queued / ready / failed |
 | YouTube login: keep up to date | on | See [YouTube login](#youtube-login) |

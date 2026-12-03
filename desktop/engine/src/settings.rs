@@ -107,6 +107,13 @@ pub const CATCH_EXTENSIONS: &[&str] = &[
     "ogv",
 ];
 
+/// Every type that may be on the list: video only. The browser extension keeps the same list
+/// (VIDEO_EXT in extension/src/background.js), so the two must change together.
+pub const VIDEO_EXTENSIONS: &[&str] = &[
+    "mp4", "mkv", "webm", "avi", "mov", "m4v", "flv", "wmv", "mpg", "mpeg", "ts", "m2ts", "3gp",
+    "ogv", "mts", "vob", "f4v", "asf", "rm", "rmvb", "divx", "mxf",
+];
+
 /// The list 1.0.0 builds shipped with (any file type); a settings file still holding it gets the
 /// video-only one
 const OLD_CATCH_EXTENSIONS: &[&str] = &[
@@ -172,6 +179,8 @@ impl Store {
         if settings.catch.extensions.iter().map(String::as_str).eq(OLD_CATCH_EXTENSIONS.iter().copied()) {
             settings.catch.extensions = Catch::default().extensions;
         }
+        // Anything else that isn't video (added by hand to an older version) can't be caught
+        settings.catch.extensions.retain(|e| VIDEO_EXTENSIONS.contains(&e.as_str()));
         Store { path, inner: RwLock::new(settings), changed: tokio::sync::watch::channel(0).0 }
     }
 
@@ -241,6 +250,11 @@ impl Store {
                 .map(|e| e.trim().trim_start_matches('.').to_lowercase())
                 .filter(|e| !e.is_empty())
                 .collect();
+            if let Some(other) = catch.extensions.iter().find(|e| !VIDEO_EXTENSIONS.contains(&e.as_str())) {
+                return Err(format!("Only video files are caught, and .{other} isn't one. Video types: {}.", VIDEO_EXTENSIONS.join(", ")));
+            }
+            let mut seen = std::collections::HashSet::new();
+            catch.extensions.retain(|e| seen.insert(e.clone()));
             catch.min_size_mb = catch.min_size_mb.max(0.0);
             next.catch = catch;
         }
@@ -303,9 +317,13 @@ mod tests {
         let path = dir.path().join("settings.json");
         std::fs::write(&path, json!({"catch": {"enabled": true, "extensions": OLD_CATCH_EXTENSIONS, "min_size_mb": 1}}).to_string()).unwrap();
         assert_eq!(Store::load(path.clone()).get().catch.extensions, CATCH_EXTENSIONS);
-        // A list the user chose stays
-        std::fs::write(&path, json!({"catch": {"extensions": ["zip", "mp4"]}}).to_string()).unwrap();
-        assert_eq!(Store::load(path).get().catch.extensions, ["zip", "mp4"]);
+        // A list the user chose stays, without what isn't video
+        std::fs::write(&path, json!({"catch": {"extensions": ["zip", "mp4", "vob"]}}).to_string()).unwrap();
+        let store = Store::load(path);
+        assert_eq!(store.get().catch.extensions, ["mp4", "vob"]);
+        // ... and can't be given other types
+        assert!(store.update(&json!({"catch": {"extensions": ["mkv", ".PDF"]}})).unwrap_err().contains(".pdf isn't one"));
+        assert_eq!(store.update(&json!({"catch": {"extensions": [" .MKV", "mp4"]}})).unwrap().catch.extensions, ["mkv", "mp4"]);
     }
 
     #[test]

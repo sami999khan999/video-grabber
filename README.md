@@ -179,9 +179,9 @@ It puts a **Download** button on every playing video (click it for the qualities
 video). With the desktop app it also hands video files the browser would download to the app, and
 starts the app when it isn't running.
 
-On sites the server doesn't know, turn on **Detect videos on any site** in the extension's
-settings: while a page plays, the popup lists the file or stream it loads under **Playing on this
-page**, ready to grab. DRM-protected services (Netflix, Spotify…) stay out of reach by design.
+On sites the server doesn't know, the extension watches what a page plays (**Detect videos on any
+site**, on by default): the popup lists the file or stream under **Playing on this page**, ready
+to grab. DRM-protected services (Netflix, Spotify…) stay out of reach by design.
 
 <table>
   <tr>
@@ -268,6 +268,7 @@ Pass with `-e NAME=value` (or `environment:` in Compose).
 | `DOWNLOAD_DIR` | `/downloads` | Where jobs write their files (emptied on start) |
 | `COOKIES_FILE` | unset | A mounted `cookies.txt` to use when none was uploaded |
 | `WEB_THREADS` | `32` | Gunicorn threads; each open tab holds one for its live stream |
+| `WEB_TIMEOUT` | `120` | Seconds a silent Gunicorn worker gets before it is restarted |
 | `TIME_ZONE` / `LANGUAGE_CODE` | `UTC` / `en-us` | Django localisation |
 
 > [!NOTE]

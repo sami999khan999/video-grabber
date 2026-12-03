@@ -1,4 +1,5 @@
-//! Self-update from GitHub Releases (tauri-plugin-updater). Checked a minute after start and
+//! Self-update (tauri-plugin-updater): the feed on the website first, GitHub's copy as the
+//! fallback (endpoints in tauri.conf.json; the website can pause updates). Checked a minute after start and
 //! every 12 hours; an update is installed only while nothing downloads, then the app restarts
 //! (the queue is saved first and picks up where it was).
 
