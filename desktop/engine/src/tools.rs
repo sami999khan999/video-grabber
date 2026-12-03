@@ -88,7 +88,10 @@ fn refresh() {
 
 /// Write the plugin and look for the tools; call once at start
 pub fn init() {
-    let dir = plugin_dir().join("yt_dlp_plugins").join("postprocessor");
+    // --plugin-dirs DIR looks for DIR/<package>/yt_dlp_plugins/...
+    let root = plugin_dir();
+    let _ = std::fs::remove_dir_all(&root);
+    let dir = root.join("video-grabber").join("yt_dlp_plugins").join("postprocessor");
     let _ = std::fs::create_dir_all(&dir);
     let _ = util::write_atomic(&dir.join("vg_unmask.py"), DISGUISE_PLUGIN.as_bytes());
     refresh();

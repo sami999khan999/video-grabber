@@ -1,6 +1,8 @@
-# Video Grabber: loaded with --plugin-dirs. Importing it is all it takes; it adds no postprocessor.
+# Video Grabber: loaded with --plugin-dirs. Importing it is all it takes (the patch below); the
+# postprocessor class only makes yt-dlp list the plugin in its -v output and never runs by itself.
 # Copied from backend/apps/downloader/disguise.py.
 from yt_dlp.downloader.fragment import FragmentFD
+from yt_dlp.postprocessor.common import PostProcessor
 
 # Some streaming hosts serve each HLS piece as a fake image: a tiny PNG (or JPEG/GIF) glued in
 # front of the real MPEG-TS data, so the pieces look like pictures to filters. Left in, ffmpeg
@@ -34,3 +36,10 @@ if not getattr(FragmentFD, "_vg_unmasked", False):
 
     FragmentFD._append_fragment = _append_unmasked
     FragmentFD._vg_unmasked = True
+
+
+class VGUnmaskPP(PostProcessor):
+    """Does nothing: the fragment fix above is applied on import."""
+
+    def run(self, info):
+        return [], info
