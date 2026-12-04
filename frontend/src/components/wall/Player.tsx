@@ -118,6 +118,20 @@ export function Player({ track, picks, list, onTrack, onPlaying, hidden, onError
 
   useEffect(() => onPlaying(playing), [playing, onPlaying]);
 
+  // WebKitGTK sometimes goes on waiting with everything loaded; pausing for a moment frees it
+  useEffect(() => {
+    if (!waiting || !playing) return;
+    const timer = setInterval(() => {
+      const el = media.current;
+      if (!el || el.seeking || el.readyState !== 2) return;
+      const loaded = [...Array(el.buffered.length).keys()].some((i) => el.buffered.start(i) <= el.currentTime && el.buffered.end(i) > el.currentTime + 1);
+      if (!loaded) return;
+      el.pause();
+      setTimeout(() => el.play().catch(() => undefined), 150);
+    }, 700);
+    return () => clearInterval(timer);
+  }, [waiting, playing]);
+
   const toggle = () => {
     const el = media.current;
     if (!el) return;
@@ -298,7 +312,6 @@ export function Player({ track, picks, list, onTrack, onPlaying, hidden, onError
                 }}
                 onLoadedMetadata={(e) => {
                   const el = e.currentTarget;
-                  el.playbackRate = speed;
                   setLength(el.duration);
                   const left = !music && key ? recall().at?.[key] : 0;
                   if (left && left < el.duration - 15) el.currentTime = left;
@@ -414,7 +427,8 @@ export function Player({ track, picks, list, onTrack, onPlaying, hidden, onError
               onClick={() => {
                 const to = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
                 setSpeed(to);
-                if (media.current) media.current.playbackRate = to;
+                // The default is what the next one starts with
+                if (media.current) media.current.defaultPlaybackRate = media.current.playbackRate = to;
               }}
               title="Speed"
               aria-label={`Speed: ${speed} times`}
