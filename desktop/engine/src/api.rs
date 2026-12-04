@@ -292,6 +292,10 @@ async fn job_pause(State(st): State<AppState>, UrlPath(id): UrlPath<String>) -> 
     job_or_404(st.manager.pause(&id))
 }
 
+async fn job_stop(State(st): State<AppState>, UrlPath(id): UrlPath<String>) -> Response {
+    job_or_404(st.manager.stop_recording(&id))
+}
+
 async fn job_resume(State(st): State<AppState>, UrlPath(id): UrlPath<String>) -> Response {
     job_or_404(st.manager.resume(&id))
 }
@@ -679,6 +683,7 @@ pub fn router(state: AppState) -> Router {
         .route("/jobs/{id}/", delete(job_delete))
         .route("/jobs/{id}/cancel/", post(job_cancel))
         .route("/jobs/{id}/pause/", post(job_pause))
+        .route("/jobs/{id}/stop/", post(job_stop))
         .route("/jobs/{id}/resume/", post(job_resume))
         .route("/jobs/{id}/priority/", post(job_priority))
         .route("/jobs/{id}/retry/", post(job_retry))

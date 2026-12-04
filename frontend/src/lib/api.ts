@@ -91,6 +91,8 @@ export interface Job {
   category?: string | null;
   /** Desktop app only: not before this unix time ("Start at…") */
   start_at?: number | null;
+  /** Desktop app only: a live stream, recorded until it ends or is stopped */
+  live?: boolean;
 }
 
 export interface NewJob {
@@ -186,7 +188,9 @@ export const formatLimit = (kbps: number) =>
 
 export const ACTIVE_STATUSES: JobStatus[] = ["queued", "starting", "downloading", "processing", "merging", "paused"];
 /** Running or waiting, so it can still be paused (not while the file is being joined) */
-export const canPause = (job: Job) => ["queued", "starting", "downloading"].includes(job.status);
+export const canPause = (job: Job) => ["queued", "starting", "downloading"].includes(job.status) && !isRecording(job);
+/** A live stream being recorded: it can't be paused, only stopped and saved */
+export const isRecording = (job: Job) => !!job.live && job.status === "downloading";
 export const isActive = (job: Job) => ACTIVE_STATUSES.includes(job.status);
 
 // The priority download on top, then live downloads, mixing, waiting and finished; newest first within each group
@@ -251,6 +255,7 @@ export const videoApi = {
   cancel: (id: string) => request<Job>(`/jobs/${id}/cancel/`, { method: "POST" }, "Failed to cancel."),
   retry: (id: string) => request<Job>(`/jobs/${id}/retry/`, { method: "POST" }, "Failed to retry."),
   pause: (id: string) => request<Job>(`/jobs/${id}/pause/`, { method: "POST" }, "Failed to pause."),
+  stopRecording: (id: string) => request<Job>(`/jobs/${id}/stop/`, { method: "POST" }, "Failed to stop the recording."),
   resume: (id: string) => request<Job>(`/jobs/${id}/resume/`, { method: "POST" }, "Failed to resume."),
   prioritize: (id: string, on = true) =>
     request<Job>(`/jobs/${id}/priority/`, { method: "POST", body: JSON.stringify({ on }) }, "Failed to change priority."),

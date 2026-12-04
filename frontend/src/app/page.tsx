@@ -298,6 +298,7 @@ export default function Home() {
                 onRetry={(job) => run(videoApi.retry(job.id), true)}
                 onPrioritize={(job) => run(videoApi.prioritize(job.id, !job.priority))}
                 onPause={(job) => run(job.status === "paused" ? videoApi.resume(job.id) : videoApi.pause(job.id))}
+                onStop={(job) => run(videoApi.stopRecording(job.id))}
                 onRemove={(job) => remove([job], videoApi.remove(job.id))}
                 onClear={() => remove(jobs.filter((j) => !isActive(j)), videoApi.clear())}
                 onRemoveAll={() => remove(jobs, videoApi.clear(true))}

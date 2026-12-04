@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Music2, Play, TriangleAlert } from "lucide-react";
-import { ago, byPriority, formatBytes, formatDuration, isActive, Job, StationStatus } from "@/lib/api";
+import { ago, byPriority, formatBytes, formatDuration, isActive, isRecording, Job, StationStatus } from "@/lib/api";
 
 type Filler = "static" | "bars" | "off" | { text: string; bg: string; color?: string; icon?: "play" | "music" };
 /** A set that reads out the station instead of showing a download; its filler is the idle look */
@@ -297,7 +297,8 @@ function SmallTv({
     );
   }
 
-  const look = JOB_LOOK[job.status];
+  const recording = isRecording(job);
+  const look = recording ? { tag: "Rec", tone: "is-red", led: "#ff3d3d", blink: true } : JOB_LOOK[job.status];
   const active = isActive(job);
   const showPicture = job.thumbnail && job.status !== "error" && job.status !== "cancelled";
   const waiting = job.status === "queued" || job.status === "paused";
@@ -307,7 +308,7 @@ function SmallTv({
       body={slot.body}
       led={{ color: look.led, blink: look.blink }}
       onClick={() => onPickJob(job)}
-      label={`${job.title || job.url}: ${look.tag}${active ? ` ${Math.floor(job.progress)}%` : ""}`}
+      label={`${job.title || job.url}: ${look.tag}${active && !recording ? ` ${Math.floor(job.progress)}%` : ""}`}
     >
       <div key={job.id} className="pp-switch pp-screen-fill">
         {showPicture ? (
@@ -331,7 +332,7 @@ function SmallTv({
           </div>
 
           {active && job.status !== "queued" && (
-            <div className="pp-screen-big text-center text-white drop-shadow-[0_3px_0_#000]">{Math.floor(job.progress)}%</div>
+            <div className="pp-screen-big text-center text-white drop-shadow-[0_3px_0_#000]">{recording ? formatBytes(job.downloaded_bytes) : `${Math.floor(job.progress)}%`}</div>
           )}
 
           <div>

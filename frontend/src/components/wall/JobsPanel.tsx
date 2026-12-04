@@ -1,7 +1,7 @@
 "use client";
 
-import { Download, FolderOpen, ListX, Pause, Play, RotateCcw, Trash2, TriangleAlert, X, Zap } from "lucide-react";
-import { byPriority, canPause, formatBytes, formatDuration, isActive, Job, saveJobFile } from "@/lib/api";
+import { Download, FolderOpen, ListX, Pause, Play, RotateCcw, Square, Trash2, TriangleAlert, X, Zap } from "lucide-react";
+import { byPriority, canPause, formatBytes, formatDuration, isActive, isRecording, Job, saveJobFile } from "@/lib/api";
 
 const LOOK: Record<Job["status"], { text: string; tone: string }> = {
   queued: { text: "Standby", tone: "is-dark" },
@@ -23,6 +23,7 @@ interface JobsPanelProps {
   onRetry: (job: Job) => void;
   onPrioritize: (job: Job) => void;
   onPause: (job: Job) => void;
+  onStop: (job: Job) => void;
   onRemove: (job: Job) => void;
   onClear: () => void;
   onRemoveAll: () => void;
@@ -31,7 +32,7 @@ interface JobsPanelProps {
   onReveal?: (job: Job) => void;
 }
 
-export function JobsPanel({ mode, jobs, autoSave, onAutoSave, onRetry, onPrioritize, onPause, onRemove, onClear, onRemoveAll, onOpenCookies, onReveal }: JobsPanelProps) {
+export function JobsPanel({ mode, jobs, autoSave, onAutoSave, onRetry, onPrioritize, onPause, onStop, onRemove, onClear, onRemoveAll, onOpenCookies, onReveal }: JobsPanelProps) {
   const list = (mode === "saved" ? jobs.filter((j) => j.status === "done") : jobs.filter((j) => j.status !== "done")).sort(byPriority);
   const finished = jobs.filter((j) => !isActive(j)).length;
 
@@ -83,7 +84,7 @@ export function JobsPanel({ mode, jobs, autoSave, onAutoSave, onRetry, onPriorit
       ) : (
         <ul className="pp-scroll -mr-2 min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-2">
           {list.map((job) => (
-            <JobRow key={job.id} job={job} onRetry={onRetry} onPrioritize={onPrioritize} onPause={onPause} onRemove={onRemove} onOpenCookies={onOpenCookies} onReveal={onReveal} />
+            <JobRow key={job.id} job={job} onRetry={onRetry} onPrioritize={onPrioritize} onPause={onPause} onStop={onStop} onRemove={onRemove} onOpenCookies={onOpenCookies} onReveal={onReveal} />
           ))}
         </ul>
       )}
@@ -96,6 +97,7 @@ function JobRow({
   onRetry,
   onPrioritize,
   onPause,
+  onStop,
   onRemove,
   onOpenCookies,
   onReveal,
@@ -104,11 +106,13 @@ function JobRow({
   onRetry: (job: Job) => void;
   onPrioritize: (job: Job) => void;
   onPause: (job: Job) => void;
+  onStop: (job: Job) => void;
   onRemove: (job: Job) => void;
   onOpenCookies: () => void;
   onReveal?: (job: Job) => void;
 }) {
-  const look = LOOK[job.status];
+  const recording = isRecording(job);
+  const look = recording ? { text: "Recording", tone: "is-red" } : LOOK[job.status];
   const active = isActive(job);
   const mixing = job.status === "merging" || job.status === "processing";
   const botBlock = job.status === "error" && /cookies/i.test(job.error || "");
@@ -164,6 +168,11 @@ function JobRow({
                     <Download size={15} strokeWidth={3} />
                   </button>
                 ))}
+              {recording && (
+                <button className="pp-btn is-icon is-yellow" onClick={() => onStop(job)} aria-label="Stop and save" title="Stop and save the recording">
+                  <Square size={14} strokeWidth={3} />
+                </button>
+              )}
               {(canPause(job) || job.status === "paused") && (
                 <button
                   className={`pp-btn is-icon ${job.status === "paused" ? "is-yellow" : ""}`}
@@ -190,7 +199,7 @@ function JobRow({
                   <RotateCcw size={15} strokeWidth={2.75} />
                 </button>
               )}
-              <button className="pp-btn is-icon" onClick={() => onRemove(job)} aria-label="Remove" title={active ? "Stop and remove" : "Remove"}>
+              <button className="pp-btn is-icon" onClick={() => onRemove(job)} aria-label="Remove" title={recording ? "Throw the recording away" : active ? "Stop and remove" : "Remove"}>
                 <X size={15} strokeWidth={2.75} />
               </button>
             </div>
@@ -213,7 +222,7 @@ function JobRow({
               <div className={`pp-screen-bar is-row flex-1 ${job.status === "done" ? "is-done" : ""} ${mixing ? "is-merging" : ""}`}>
                 <span style={{ width: `${mixing ? 100 : job.progress}%` }} />
               </div>
-              <span className="w-11 shrink-0 text-right text-[13px] font-black tabular-nums">{Math.floor(job.progress)}%</span>
+              <span className="w-11 shrink-0 text-right text-[13px] font-black tabular-nums">{recording ? "" : `${Math.floor(job.progress)}%`}</span>
             </div>
           ) : null}
 

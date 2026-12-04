@@ -430,7 +430,7 @@
 
   async function lookUp() {
     show(header(document.title || "This video"), el("div", { class: "body" }, state("busy", "Finding the qualities\u2026")));
-    const reply = await send({ type: "overlay-info", frameUrl: location.href, pageUrl: window.top === window ? location.href : null, linkUrl: previewLink(video)?.href, player: { width: video?.videoWidth, height: video?.videoHeight, duration: video?.duration } });
+    const reply = await send({ type: "overlay-info", frameUrl: location.href, pageUrl: window.top === window ? location.href : null, linkUrl: previewLink(video)?.href, player: { width: video?.videoWidth, height: video?.videoHeight, duration: video?.duration, live: video?.duration === Infinity } });
     if (!menuOpen) return;
     if (!reply?.ok) {
       const text = reply?.offline ? "Video Grabber isn't running. Start it, then try again." : reply?.error || "No video found here.";
@@ -464,7 +464,7 @@
           : [];
       const main = entries.filter((m) => !m.other);
       return show(
-        header(source.title || document.title || "This video", formatDuration(source.duration) || "Playing on this page"),
+        header(source.title || document.title || "This video", source.live ? "Live now" : formatDuration(source.duration) || "Playing on this page"),
         el(
           "div",
           { class: "body" },
@@ -484,7 +484,7 @@
         grab({ format_id: f.format_id, label: f.format_id === "best" ? "Best" : f.quality }),
       );
     show(
-      header(source.title, [source.uploader, formatDuration(source.duration)].filter(Boolean).join(" \u00b7 "), source.thumbnail),
+      header(source.title, [source.uploader, source.live ? "Live now" : formatDuration(source.duration)].filter(Boolean).join(" \u00b7 "), source.thumbnail),
       el(
         "div",
         { class: "body" },

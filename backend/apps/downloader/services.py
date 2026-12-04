@@ -127,7 +127,7 @@ def _extract_video_info(url: str, headers=None, cookie_text=None, start=1) -> di
         best = {**top, "format_id": "best", "quality": "Best quality", "note": top["quality"], "height": 99999}
     elif formats:
         best = {"format_id": "best", "quality": "Best quality", "note": "", "ext": formats[-1].get("ext") or "",
-                "height": 99999, "filesize": None, "type": "video"}
+                "height": 99999, "filesize": _estimate_size(formats[-1], duration), "type": "video"}
 
     audios = []
     if m4a_audio:
