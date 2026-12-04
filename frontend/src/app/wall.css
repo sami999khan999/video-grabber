@@ -91,6 +91,37 @@ body {
 
 /* --- chips, pills, buttons ------------------------------------------------ */
 
+/* Hovering fades a light in on top: a filter or a moving button would be painted again each frame */
+.pp-btn,
+.pp-chip,
+.pp-pill {
+  position: relative;
+}
+
+.pp-btn::after,
+.pp-chip::after,
+button.pp-pill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease-out;
+}
+
+.pp-btn:hover:not(:disabled)::after,
+.pp-chip:hover::after,
+button.pp-pill:hover::after,
+button.pp-pill.is-open::after {
+  opacity: 0.13;
+}
+
+.pp-btn.is-yellow:hover:not(:disabled)::after {
+  opacity: 0.3;
+}
+
 .pp-pill {
   display: inline-flex;
   align-items: center;
@@ -128,11 +159,6 @@ body {
   color: var(--paper);
   white-space: nowrap;
   cursor: pointer;
-  transition: transform 0.08s, box-shadow 0.08s, filter 0.15s;
-}
-
-.pp-btn:hover:not(:disabled) {
-  filter: brightness(1.18);
 }
 
 .pp-btn:active:not(:disabled) {
@@ -202,11 +228,6 @@ body {
   font-family: var(--font-ui), sans-serif;
   text-align: left;
   cursor: pointer;
-  transition: transform 0.08s, background 0.15s;
-}
-
-.pp-chip:hover {
-  transform: translateY(-1px);
 }
 
 .pp-chip[aria-pressed="true"],
@@ -449,11 +470,16 @@ body {
   border: var(--outline);
   box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.2), 0 4px 0 var(--ink);
   cursor: pointer;
-  transition: transform 0.12s;
 }
 
-.pp-rail-item:hover {
-  transform: translateY(-2px) rotate(-2deg);
+/* Only the picture moves: the tile stays under the pointer */
+.pp-rail-item > svg {
+  transition: transform 0.2s cubic-bezier(0.3, 1.5, 0.5, 1);
+  will-change: transform;
+}
+
+.pp-rail-item:hover > svg {
+  transform: scale(1.14) rotate(-7deg);
 }
 
 .pp-rail-item[aria-selected="true"] {
@@ -696,9 +722,9 @@ button.pp-tv {
 }
 
 @keyframes pp-switch {
-  0% { transform: scaleY(0.02); filter: brightness(5); }
-  50% { transform: scaleY(0.04); filter: brightness(3); }
-  100% { transform: none; filter: none; }
+  0% { transform: scaleY(0.02); }
+  50% { transform: scaleY(0.04); }
+  100% { transform: none; }
 }
 
 /* Speakers --------------------------------------------------------------- */
@@ -1238,10 +1264,23 @@ button.pp-tv {
   }
 }
 
-/* Dropdown menu under a top bar pill (the speed limit) */
-.pp-pill.is-open {
-  filter: brightness(1.25);
+/* The Linux app's WebKit paints the whole wall again around anything that keeps moving on it, and
+   then everything else stutters: there the wall holds still (Providers.tsx sets the class) */
+.vg-calm .pp-static::before {
+  animation: none;
+  will-change: auto;
 }
+
+.vg-calm .pp-wall .pp-cone,
+.vg-calm .pp-wall .pp-bob {
+  animation: none;
+}
+
+.vg-calm .pp-wall .pp-screen-bar > span {
+  transition: none;
+}
+
+/* Dropdown menu under a top bar pill (the speed limit) */
 
 .pp-menu {
   position: absolute;

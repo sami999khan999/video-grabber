@@ -46,7 +46,7 @@ export function TopBar({ connected, receiving, saved, speed, speedLimit, onSpeed
           <span className="tabular-nums">{saved.toString().padStart(2, "0")}</span>
         </span>
         <SpeedMenu speed={speed} limit={speedLimit} onLimit={onSpeedLimit} />
-        <button className="pp-pill hover:brightness-125" onClick={onAuth} title="YouTube cookies">
+        <button className="pp-pill" onClick={onAuth} title="YouTube cookies">
           <KeyRound size={15} className={cookies ? "text-[var(--lime)]" : "text-[var(--muted)]"} strokeWidth={2.75} />
           <span className="hidden sm:inline">{cookies ? "Cookies on" : "No cookies"}</span>
         </button>
