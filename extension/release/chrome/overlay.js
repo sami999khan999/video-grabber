@@ -10,8 +10,7 @@
   const MIN_HEIGHT = 120;
   const FADE_AFTER = 2500;
   const INSET = 10;
-  // Room for the buttons YouTube puts in the right corner of thumbnails and previews
-  const CORNER = 56;
+  const BUTTON = 36; // its height, as in .dl
   const PRESETS = [
     { format_id: "best", label: "Best", note: "Highest quality" },
     { format_id: "1080p", label: "1080p", note: "Full HD" },
@@ -105,6 +104,12 @@
       transition: max-width .2s ease, opacity .15s ease, padding .2s ease; }
     .dl:hover .tx, .dl:focus-visible .tx, .dl.open .tx { max-width: 110px; opacity: 1; padding: 0 9px 0 14px; }
     .dl:active { transform: translateY(2px); }
+
+    /* On thumbnails the button sits bottom left: it opens to the right, the menu to where there's room */
+    .wrap.left { align-items: flex-start; }
+    .wrap.left .dl { flex-direction: row; }
+    .wrap.left .dl:is(:hover, :focus-visible, .open) .tx { padding: 0 14px 0 9px; }
+    .wrap.up { flex-direction: column-reverse; }
 
     .menu { position: relative; width: 312px; max-height: min(70vh, 480px); display: flex; flex-direction: column; border-radius: 20px; overflow: hidden;
       background: linear-gradient(180deg, #1d2128, #0d0f13); border: 2.5px solid var(--ink);
@@ -267,6 +272,9 @@
     const parent = container();
     if (host.parentNode === parent) return;
     const preview = parent.tagName === "A";
+    parts.wrap.className = preview ? "wrap left" : "wrap";
+    parts.wrap.removeAttribute("style");
+    parts.menu.removeAttribute("style");
     host.remove();
     hovering = false;
     if (preview) host.setAttribute("popover", "manual");
@@ -313,7 +321,25 @@
     if (!frame) frame = requestAnimationFrame(place);
   }
 
-  /** Keep the button on the player's top-right corner as it scrolls, resizes or goes fullscreen */
+  /** A thumbnail's bottom-left corner: the site's own buttons and the length take the others */
+  function placeOnThumbnail(r) {
+    const { wrap, menu } = parts;
+    const top = Math.max(INSET, Math.min(r.bottom - INSET - BUTTON, innerHeight - INSET - BUTTON));
+    const left = Math.max(INSET, r.left + INSET);
+    const above = top - 2 * INSET;
+    const below = innerHeight - top - BUTTON - 2 * INSET;
+    // An open menu doesn't jump to the other side while the page scrolls
+    if (!menuOpen) wrap.classList.toggle("up", above > below);
+    const up = wrap.classList.contains("up");
+    wrap.style.top = up ? "auto" : `${top}px`;
+    wrap.style.bottom = up ? `${innerHeight - top - BUTTON}px` : "auto";
+    wrap.style.left = `${left}px`;
+    wrap.style.right = "auto";
+    menu.style.maxHeight = `${Math.max(160, Math.min(480, up ? above : below))}px`;
+    menu.style.marginLeft = `${Math.min(0, document.documentElement.clientWidth - INSET - 312 - left)}px`;
+  }
+
+  /** Keep the button in the player's top-right corner as it scrolls, resizes or goes fullscreen */
   function place() {
     frame = 0;
     if (!video || !video.isConnected || !enabled) return unmount();
@@ -323,12 +349,14 @@
     const visible = r.width >= MIN_WIDTH && r.height >= MIN_HEIGHT && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
     if (!visible && !menuOpen && !hovering) {
       parts.wrap.classList.add("faded");
+    } else if (host.hasAttribute("popover")) {
+      placeOnThumbnail(r);
     } else {
       // Clamp to the window: a player taller or wider than the view keeps the button in sight
       const top = Math.max(INSET, Math.min(r.top + INSET, innerHeight - 48));
       const right = Math.max(INSET, innerWidth - Math.min(r.right, innerWidth) + INSET);
       parts.wrap.style.top = `${top}px`;
-      parts.wrap.style.right = `${right + (host.hasAttribute("popover") ? CORNER - INSET : 0)}px`;
+      parts.wrap.style.right = `${right}px`;
     }
     frame = requestAnimationFrame(place);
   }
