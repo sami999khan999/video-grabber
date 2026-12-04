@@ -77,7 +77,7 @@ impl Shared {
     }
 }
 
-fn client() -> Result<reqwest::Client, String> {
+pub fn client() -> Result<reqwest::Client, String> {
     let mut builder = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(20))
         .read_timeout(Duration::from_secs(60))
@@ -115,7 +115,7 @@ pub fn cookie_header(cookie_text: &str, url: &str) -> Option<String> {
     (!pairs.is_empty()).then(|| pairs.join("; "))
 }
 
-fn headers_for(job_headers: &[(String, String)], cookie_text: Option<&str>, url: &str) -> HeaderMap {
+pub fn headers_for(job_headers: &[(String, String)], cookie_text: Option<&str>, url: &str) -> HeaderMap {
     let mut map = HeaderMap::new();
     for (k, v) in job_headers {
         if let (Ok(name), Ok(value)) = (HeaderName::from_bytes(k.as_bytes()), HeaderValue::from_str(v)) {

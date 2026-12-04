@@ -18,7 +18,7 @@ use serde_json::{json, Map, Value};
 
 use crate::jobs::{Manager, NewJob, FINISHED};
 use crate::settings::Store;
-use crate::{config, cookies, files, info, thumbs, tools, web, ytdlp};
+use crate::{config, cookies, files, info, organize, thumbs, tools, web, ytdlp};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const FEATURES: [&str; 5] = ["direct", "reveal", "schedule", "folders", "catch"];
@@ -434,6 +434,53 @@ async fn files_get(State(st): State<AppState>) -> Response {
 }
 
 #[derive(serde::Deserialize)]
+struct Place {
+    category: String,
+    path: String,
+}
+
+/// What the Saved view can do with files. `name` in the answer is what it ended up being called
+#[derive(serde::Deserialize)]
+#[serde(tag = "action", rename_all = "lowercase")]
+enum FileChange {
+    Folder { at: Place, name: String },
+    Rename { item: Place, name: String },
+    Move { items: Vec<Place>, to: Place },
+    Copy { items: Vec<Place>, to: Place },
+    Trash { items: Vec<Place> },
+}
+
+async fn files_change(State(st): State<AppState>, data: Data) -> Response {
+    let Ok(change) = serde_json::from_value::<FileChange>(data.fields) else {
+        return err(StatusCode::BAD_REQUEST, "Unknown change.");
+    };
+    let folders = st.settings.get().folders;
+    let work = tokio::task::spawn_blocking(move || -> Result<Option<String>, String> {
+        let root = |p: &Place| std::path::PathBuf::from(folders.get(&p.category));
+        let item = |p: &Place| organize::item(&root(p), &p.path);
+        let folder = |p: &Place| organize::folder(&root(p), &p.path);
+        match change {
+            FileChange::Folder { at, name } => organize::new_folder(&folder(&at)?, &name).map(Some),
+            FileChange::Rename { item: p, name } => organize::rename(&item(&p)?, &name).map(Some),
+            FileChange::Move { items, to } => {
+                let to = folder(&to)?;
+                items.iter().try_for_each(|p| organize::transfer(&item(p)?, &to, false)).map(|_| None)
+            }
+            FileChange::Copy { items, to } => {
+                let to = folder(&to)?;
+                items.iter().try_for_each(|p| organize::transfer(&item(p)?, &to, true)).map(|_| None)
+            }
+            FileChange::Trash { items } => items.iter().try_for_each(|p| organize::to_trash(&item(p)?)).map(|_| None),
+        }
+    });
+    match work.await {
+        Ok(Ok(name)) => Json(json!({"ok": true, "name": name})).into_response(),
+        Ok(Err(msg)) => err(StatusCode::BAD_REQUEST, msg),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+#[derive(serde::Deserialize)]
 struct FileQuery {
     category: String,
     path: String,
@@ -641,6 +688,7 @@ pub fn router(state: AppState) -> Router {
         .route("/files/", get(files_get))
         .route("/files/open/", post(files_open))
         .route("/files/thumb/", get(files_thumb))
+        .route("/files/change/", post(files_change))
         .route("/app/show/", post(app_show))
         .route("/pick-folder/", post(pick_folder))
         .route("/tools/", get(tools_get))

@@ -161,6 +161,18 @@ export interface DownloadFolder {
   entries: FileEntry[];
 }
 
+/** A file or folder by where it is: "" is the download folder itself */
+export interface FilePlace {
+  category: Category;
+  path: string;
+}
+
+export type FileChange =
+  | { action: "folder"; at: FilePlace; name: string }
+  | { action: "rename"; item: FilePlace; name: string }
+  | { action: "move" | "copy"; items: FilePlace[]; to: FilePlace }
+  | { action: "trash"; items: FilePlace[] };
+
 export interface ToolsStatus {
   ready: boolean;
   tools: { name: string; path: string | null; source: "managed" | "system" | null; version: string | null }[];
@@ -274,6 +286,8 @@ export const videoApi = {
   openFolder: (category: Category) =>
     request<{ ok: boolean }>("/folders/open/", { method: "POST", body: JSON.stringify({ category }) }, "Couldn't open the folder."),
   files: () => request<{ folders: DownloadFolder[] }>("/files/", { method: "GET" }, "Couldn't read the download folders."),
+  changeFiles: (change: FileChange) =>
+    request<{ ok: boolean; name: string | null }>("/files/change/", { method: "POST", body: JSON.stringify(change) }, "Couldn't change the files."),
   thumbUrl: (category: Category, path: string, modified: number) =>
     `${API_BASE}/files/thumb/?${new URLSearchParams({ category, path, v: String(modified) })}`,
   openFile: (category: Category, path: string, reveal = false) =>

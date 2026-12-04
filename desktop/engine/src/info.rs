@@ -6,7 +6,7 @@ use std::time::Instant;
 use parking_lot::Mutex;
 use serde_json::{json, Map, Value};
 
-use crate::config;
+use crate::{config, direct};
 use crate::util::first_max_by;
 use crate::ytdlp::{self, is_youtube_host, mix_video_url, playing_playlist};
 
@@ -61,7 +61,44 @@ async fn extract_uncached(url: &str, headers: &[(String, String)], cookie_text: 
         args.extend(["--playlist-end".into(), (start + ENDLESS_LIST_LENGTH - 1).to_string()]);
     }
     let info = ytdlp::extract_info(url, headers, cookie_text, &args).await?;
-    build_for(&info, url, start)
+    let mut out = build_for(&info, url, start)?;
+    // A stream in one quality doesn't say its bitrate
+    if out["kind"] == "video" && out["formats"][0]["filesize"].is_null() && url.split(['?', '#']).next().is_some_and(|u| u.ends_with(".m3u8")) {
+        let sampled = tokio::time::timeout(std::time::Duration::from_secs(8), sample_size(url, headers, cookie_text)).await;
+        if let Ok(Some(size)) = sampled {
+            out["formats"][0]["filesize"] = json!(size);
+        }
+    }
+    Ok(out)
+}
+
+/// Roughly how big a stream is: the size of a few pieces, times how many there are
+async fn sample_size(url: &str, headers: &[(String, String)], cookie_text: Option<&str>) -> Option<u64> {
+    let client = direct::client().ok()?;
+    let get = |u: &str| client.get(u).headers(direct::headers_for(headers, cookie_text, u)).send();
+    let playlist = get(url).await.ok()?.error_for_status().ok()?.text().await.ok()?;
+    // Live ones have no end, and a list of streams has no pieces
+    if !playlist.contains("#EXT-X-ENDLIST") || playlist.contains("#EXT-X-STREAM-INF") {
+        return None;
+    }
+    let base = url::Url::parse(url).ok()?;
+    let mut pieces: Vec<String> = vec![];
+    for line in playlist.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+        let piece = base.join(line).ok()?.to_string();
+        // Pieces can be parts of one file
+        if pieces.last() != Some(&piece) {
+            pieces.push(piece);
+        }
+    }
+    const SAMPLES: usize = 6;
+    let step = pieces.len().div_ceil(SAMPLES).max(1);
+    // Only the headers are waited for; dropping the answer stops the rest
+    let sizes = futures_util::future::join_all(pieces.iter().skip(step / 2).step_by(step).map(|p| async move {
+        get(p).await.ok()?.error_for_status().ok()?.content_length()
+    }))
+    .await;
+    let sizes: Vec<u64> = sizes.into_iter().flatten().collect();
+    (!sizes.is_empty()).then(|| sizes.iter().sum::<u64>() / sizes.len() as u64 * pieces.len() as u64)
 }
 
 /// What /api/info/ answers for a -J answer to `url` (the same rules as the lookup itself)

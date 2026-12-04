@@ -107,6 +107,8 @@ fn main() {
             first_run_autostart(&handle);
 
             WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::External(wall_url(running.port, None)))
+                // Dragging files between folders is the page's own business
+                .disable_drag_drop_handler()
                 .title("Video Grabber")
                 .inner_size(1280.0, 840.0)
                 .min_inner_size(720.0, 520.0)

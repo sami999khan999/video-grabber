@@ -308,7 +308,9 @@ chrome.runtime.onMessage.addListener((message, _sender, reply) => {
 const overlayKey = (tabId) => `overlay:${tabId}`;
 
 /** Look up what a player plays: the link of a hover preview, or else the frame's page (an embedded player), the tab's page, then the stream seen. */
-async function overlayInfo({ pageUrl, frameUrl, linkUrl }, tab) {
+async function overlayInfo({ pageUrl, frameUrl, linkUrl, player }, tab) {
+  // Looked up alongside, so a site the server can't read doesn't take twice as long
+  const seen = linkUrl ? Promise.resolve(null) : playingSource(tab, player).catch(() => null);
   // A frame can't see the address of the page around it; the tab can
   const candidates = [...new Set((linkUrl ? [linkUrl] : [frameUrl, pageUrl || tab.url]).filter((u) => /^https?:/.test(u || "")))];
   let lastError = null;
@@ -325,17 +327,49 @@ async function overlayInfo({ pageUrl, frameUrl, linkUrl }, tab) {
     }
   }
   // A site the server can't read: the video the tab was seen playing
-  const media = (await VG.detectedMedia(tab.id)).filter((m) => m.kind !== "file" || !m.size || m.size > 512 * 1024);
-  if (media.length) {
-    const source = {
-      kind: "media",
-      title: tab.title,
-      entries: media.map((m) => ({ url: m.url, kind: m.kind, ext: m.ext, size: m.size, headers: m.headers, pageUrl: m.pageUrl })),
-    };
+  const source = await seen;
+  if (source) {
     await chrome.storage.session.set({ [overlayKey(tab.id)]: { source } });
     return { ok: true, source };
   }
   return { ok: false, error: lastError?.message || "No video found here." };
+}
+
+/** The streams and files the tab was seen playing, one entry per quality; the player's own come first */
+async function playingSource(tab, player) {
+  const media = (await VG.detectedMedia(tab.id)).filter((m) => m.kind !== "file" || !m.size || m.size > 512 * 1024).slice(0, 6);
+  const found = await Promise.all(
+    media.map(async (m) => {
+      if (m.kind === "file") return { m, formats: [], duration: 0 };
+      try {
+        const cookies = await VG.cookieTextFor([m.pageUrl, m.url]);
+        const { formats = [], duration = 0 } = await VG.api("/info/", { method: "POST", body: { url: m.url, headers: m.headers, cookies } });
+        return { m, formats, duration };
+      } catch {
+        return { m, formats: [], duration: 0 };
+      }
+    }),
+  );
+  const sameLength = (a, b) => a > 0 && b > 0 && Math.abs(a - b) <= 3;
+  const listed = (s) => s.formats.filter((f) => f.type === "video" && f.format_id !== "best");
+  const playing = (s) => sameLength(s.duration, player?.duration);
+  // A player loads the list of qualities and then the one it picked: that one is in the list already
+  const streams = found.filter((s) => listed(s).length || !found.some((o) => listed(o).length && sameLength(o.duration, s.duration)));
+  if (!streams.length) return null;
+
+  // What the player shows is the quality of a stream that doesn't say; wide films count by their width
+  const shown = player?.height ? `${player.width >= player.height ? Math.max(player.height, Math.round((player.width * 9) / 16)) : player.width}p` : "";
+  const entries = streams
+    .sort((a, b) => playing(b) - playing(a))
+    .flatMap((s) => {
+      const base = { url: s.m.url, kind: s.m.kind, headers: s.m.headers, pageUrl: s.m.pageUrl, other: streams.some(playing) && !playing(s) };
+      const audio = s.formats.filter((f) => f.type === "audio").map((f) => ({ ...base, ...f, size: f.filesize }));
+      const videos = listed(s).map((f) => ({ ...base, ...f, size: f.filesize }));
+      if (videos.length) return [...videos, ...audio];
+      const quality = playing(s) || streams.length === 1 ? shown : "";
+      return [{ ...base, type: "video", format_id: "best", quality: quality || "Video", ext: s.m.kind === "file" ? s.m.ext : "mp4", size: s.m.size && s.m.kind === "file" ? s.m.size : s.formats[0]?.filesize }, ...audio];
+    });
+  return { kind: "media", title: tab.title, duration: streams[0].duration || player?.duration || 0, entries };
 }
 
 /** Queue what was picked in the overlay's menu */
@@ -362,7 +396,7 @@ async function overlayGrab({ choice }, tab) {
     const direct = m.kind === "file" && VG.hasFeature(status, "direct");
     items = [{
       url: m.url,
-      format_id: "best",
+      format_id: m.format_id,
       label: choice.label,
       title: source.title || tab.title,
       headers: m.headers,

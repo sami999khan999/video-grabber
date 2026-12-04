@@ -18,7 +18,6 @@
     { format_id: "720p", label: "720p", note: "HD, smaller" },
     { format_id: "audio-mp3", label: "MP3", note: "Audio only" },
   ];
-  const KIND = { hls: "HLS stream", dash: "DASH stream", file: "Video file" };
 
   let enabled = false;
   let video = null; // the player, or the thumbnail image, the button sits on
@@ -431,7 +430,7 @@
 
   async function lookUp() {
     show(header(document.title || "This video"), el("div", { class: "body" }, state("busy", "Finding the qualities\u2026")));
-    const reply = await send({ type: "overlay-info", frameUrl: location.href, pageUrl: window.top === window ? location.href : null, linkUrl: previewLink(video)?.href });
+    const reply = await send({ type: "overlay-info", frameUrl: location.href, pageUrl: window.top === window ? location.href : null, linkUrl: previewLink(video)?.href, player: { width: video?.videoWidth, height: video?.videoHeight, duration: video?.duration } });
     if (!menuOpen) return;
     if (!reply?.ok) {
       const text = reply?.offline ? "Video Grabber isn't running. Start it, then try again." : reply?.error || "No video found here.";
@@ -455,14 +454,25 @@
   function render(source) {
     if (source.kind === "playlist") return renderPlaylist(source);
     if (source.kind === "media") {
+      const entries = source.entries.map((m, index) => ({ ...m, index }));
+      const section = (name, list) =>
+        list.length
+          ? [
+              el("div", { class: "sec" }, name),
+              list.map((m) => row(m.quality, [m.note, m.ext?.toUpperCase()].filter(Boolean).join(" \u00b7 "), formatBytes(m.size), () => grab({ index: m.index, label: m.quality }))),
+            ]
+          : [];
+      const main = entries.filter((m) => !m.other);
       return show(
-        header(source.title || document.title || "This video", "Playing on this page"),
+        header(source.title || document.title || "This video", formatDuration(source.duration) || "Playing on this page"),
         el(
           "div",
           { class: "body" },
-          source.entries.map((m, index) =>
-            row(KIND[m.kind] || "Video", m.ext ? m.ext.toUpperCase() : "", formatBytes(m.size), () => grab({ index, label: KIND[m.kind] || "Video" })),
-          ),
+          [
+            section("Video", main.filter((m) => m.type === "video")),
+            section("Audio only", main.filter((m) => m.type === "audio")),
+            section("Also on this page", entries.filter((m) => m.other && m.type === "video")),
+          ].flat(2),
         ),
         footer(),
       );
