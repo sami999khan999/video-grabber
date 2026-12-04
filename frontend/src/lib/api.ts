@@ -298,6 +298,9 @@ export const videoApi = {
   mediaUrl: (category: Category, path: string) => `${API_BASE}/files/media/?${new URLSearchParams({ category, path })}`,
   openFile: (category: Category, path: string, reveal = false) =>
     request<{ ok: boolean }>("/files/open/", { method: "POST", body: JSON.stringify({ category, path, reveal }) }, "Couldn't open it."),
+  /** The app's own window, not a browser that opened its page */
+  inAppWindow: () => "__VG_APP" in window,
+  fullscreen: (on: boolean) => request<{ ok: boolean }>("/app/fullscreen/", { method: "POST", body: JSON.stringify({ on }) }, "Couldn't change to full screen."),
   reveal: (id: string) => request<{ ok: boolean }>(`/jobs/${id}/reveal/`, { method: "POST" }, "Couldn't show the file."),
   tools: () => request<ToolsStatus>("/tools/", { method: "GET" }, "Couldn't check the tools."),
   installTools: () => request<ToolsStatus>("/tools/install/", { method: "POST", body: "{}" }, "Couldn't start the download."),

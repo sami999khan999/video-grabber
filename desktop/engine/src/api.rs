@@ -27,6 +27,8 @@ pub const FEATURES: [&str; 5] = ["direct", "reveal", "schedule", "folders", "cat
 pub trait Hooks: Send + Sync {
     /// Bring the app window up, at the wall with `url` filled in when given
     fn show_window(&self, url: Option<String>);
+    /// Let the app window fill the screen, or give it its size back
+    fn fullscreen(&self, _on: bool) {}
 }
 
 /// Without a window: open the wall in the browser
@@ -538,6 +540,12 @@ async fn app_show(State(st): State<AppState>, data: Data) -> Response {
     Json(json!({"ok": true})).into_response()
 }
 
+/// The player's full screen. WebKitGTK crashes when the page asks for it itself
+async fn app_fullscreen(State(st): State<AppState>, data: Data) -> Response {
+    st.hooks.fullscreen(data.get("on") == Some(&Value::Bool(true)));
+    Json(json!({"ok": true})).into_response()
+}
+
 /// The system's folder picker; with a category the choice is saved as its folder
 async fn pick_folder(State(st): State<AppState>, data: Data) -> Response {
     let category = str_field(data.get("category"));
@@ -708,6 +716,7 @@ pub fn router(state: AppState) -> Router {
         .route("/files/media/", get(files_media))
         .route("/files/change/", post(files_change))
         .route("/app/show/", post(app_show))
+        .route("/app/fullscreen/", post(app_fullscreen))
         .route("/pick-folder/", post(pick_folder))
         .route("/tools/", get(tools_get))
         .route("/tools/install/", post(tools_install))

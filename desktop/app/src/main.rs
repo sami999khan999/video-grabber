@@ -47,6 +47,12 @@ impl engine::Hooks for AppHooks {
         let app = self.0.clone();
         let _ = self.0.run_on_main_thread(move || show(&app, url.as_deref()));
     }
+
+    fn fullscreen(&self, on: bool) {
+        if let Some(window) = self.0.get_webview_window(WINDOW) {
+            let _ = window.set_fullscreen(on);
+        }
+    }
 }
 
 fn main() {
@@ -109,6 +115,8 @@ fn main() {
             WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::External(wall_url(running.port, None)))
                 // Dragging files between folders is the page's own business
                 .disable_drag_drop_handler()
+                // The page is also open to ordinary browsers: this is how it knows the app's window
+                .initialization_script("window.__VG_APP = true;")
                 .title("Video Grabber")
                 .inner_size(1280.0, 840.0)
                 .min_inner_size(720.0, 520.0)

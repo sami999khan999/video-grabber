@@ -90,7 +90,6 @@ interface PlayerProps {
 
 /** A big TV with a control desk: videos on the screen, music on the turntable. */
 export function Player({ track, picks, list, onTrack, onPlaying, hidden, onError }: PlayerProps) {
-  const root = useRef<HTMLDivElement>(null);
   const media = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
   const [waiting, setWaiting] = useState(false);
@@ -189,8 +188,14 @@ export function Player({ track, picks, list, onTrack, onPlaying, hidden, onError
     if (media.current) media.current.muted = !media.current.muted;
   };
   const toggleFull = () => {
-    if (document.fullscreenElement) document.exitFullscreen();
-    else root.current?.requestFullscreen().catch(() => undefined);
+    const on = !full;
+    if (videoApi.inAppWindow()) {
+      // Never requestFullscreen() here: it takes WebKitGTK down, and the app with it
+      setFull(on);
+      stay();
+      videoApi.fullscreen(on).catch((err: Error) => onError(err.message));
+    } else if (on) document.documentElement.requestFullscreen().catch(() => undefined);
+    else document.exitFullscreen().catch(() => undefined);
   };
 
   const stay = () => {
@@ -227,6 +232,7 @@ export function Player({ track, picks, list, onTrack, onPlaying, hidden, onError
     if (!el) return;
     const range = target.matches("input[type=range]");
     const actions: Record<string, () => void> = {
+      ...(full && { escape: toggleFull }),
       " ": toggle,
       k: toggle,
       f: toggleFull,
@@ -281,8 +287,7 @@ export function Player({ track, picks, list, onTrack, onPlaying, hidden, onError
 
   return (
     <div
-      ref={root}
-      className={`pp-player ${spinning ? "pp-live" : ""} ${full && idle && playing ? "is-idle" : ""}`}
+      className={`pp-player ${full ? "is-full" : ""} ${spinning ? "pp-live" : ""} ${full && idle && playing ? "is-idle" : ""}`}
       hidden={hidden}
       onPointerMove={full ? stay : undefined}
       aria-label="Player"
@@ -555,7 +560,7 @@ function PlaylistRow({ track, on, playing, onPick }: { track: Track; on: boolean
           <img src={videoApi.thumbUrl(track.category, track.path, track.modified)} alt="" loading="lazy" onError={() => setFailed(true)} />
         )}
         <span className={`absolute inset-0 grid place-items-center bg-black/50 transition-opacity ${on ? "" : "opacity-0 group-hover/row:opacity-100"}`}>
-          {on ? <Bars playing={playing} /> : <Play size={22} className="fill-[var(--yellow)] text-[var(--yellow)]" />}
+          {on ? <Bars playing={playing && track.music} /> : <Play size={22} className="fill-[var(--yellow)] text-[var(--yellow)]" />}
         </span>
       </span>
       <span className="min-w-0">
