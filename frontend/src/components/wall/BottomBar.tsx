@@ -22,7 +22,7 @@ interface BottomBarProps {
 /** Link field on the left, the big actions on the right (like a shop's x1 / x10 buttons). */
 export function BottomBar({ url, onUrl, onTune, tuning, grabCount, grabLabel, onGrab, grabbing, activeCount, onDetails, startAt, onStartAt }: BottomBarProps) {
   return (
-    <div className="relative z-20 border-t-[2.5px] border-[var(--ink)] bg-[var(--ink)]/90 px-3 py-3 backdrop-blur sm:px-5">
+    <div className="relative z-20 border-t-[2.5px] border-[var(--ink)] bg-[var(--ink)]/95 px-3 py-3 sm:px-5">
       <div className="mx-auto flex max-w-[1600px] flex-col gap-3 min-[700px]:flex-row min-[700px]:items-center">
         <form
           className="flex min-w-0 flex-1 gap-2"

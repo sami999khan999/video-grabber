@@ -47,8 +47,7 @@ body {
   content: "";
   position: absolute;
   inset: 0;
-  background: radial-gradient(rgba(255, 255, 255, 0.07) 1.2px, transparent 1.6px) 0 0 / 14px 14px;
-  mask-image: linear-gradient(115deg, transparent 15%, #000 45%, transparent 80%);
+  background: radial-gradient(rgba(255, 255, 255, 0.045) 1.2px, transparent 1.6px) 0 0 / 14px 14px;
 }
 
 /* Big tilted watermark text, like a poster behind the stage */
@@ -254,7 +253,6 @@ body {
   box-shadow:
     inset 0 0 0 1.5px rgba(255, 255, 255, 0.07),
     0 18px 40px -16px rgba(0, 0, 0, 0.8);
-  backdrop-filter: blur(6px);
 }
 
 .pp-stripes {
@@ -592,20 +590,25 @@ button.pp-tv {
   filter: saturate(1.2) contrast(1.05);
 }
 
-/* Cheap animated snow: an SVG turbulence tile hopping around */
+/* Snow: a noise tile hopping around. It moves as a whole, so nothing is painted again */
 .pp-static {
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.95' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
-  background-size: 180px 180px;
-  animation: pp-snow 0.35s steps(4) infinite;
-  filter: contrast(1.6) brightness(0.9);
+  overflow: hidden;
+}
+
+.pp-static::before {
+  content: "";
+  position: absolute;
+  inset: -90px;
+  background: url("./static.png");
+  animation: pp-snow 0.4s step-end infinite;
+  will-change: transform;
 }
 
 @keyframes pp-snow {
-  0% { background-position: 0 0; }
-  25% { background-position: -60px 40px; }
-  50% { background-position: 50px -70px; }
-  75% { background-position: -90px -30px; }
-  100% { background-position: 0 0; }
+  0% { transform: translate(0, 0); }
+  25% { transform: translate(-60px, 40px); }
+  50% { transform: translate(50px, -70px); }
+  75% { transform: translate(-85px, -30px); }
 }
 
 .pp-bars {
@@ -818,6 +821,7 @@ button.pp-tv {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  will-change: transform;
 }
 
 /* Not "visibility": WebKit holds back what it thinks nobody can see */
@@ -825,6 +829,7 @@ button.pp-tv {
 
 /* The glass is for the look: a film is watched without lines over it */
 .pp-player .pp-tv-screen:has(> video:not(.is-off))::after { display: none; }
+.pp-player .pp-tv-screen:has(> video:not(.is-off)) { box-shadow: none; }
 
 .pp-console {
   position: relative;
@@ -838,6 +843,8 @@ button.pp-tv {
   box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.1), 0 5px 0 var(--ink);
   container-type: inline-size;
   transition: opacity 0.25s;
+  /* The time moves on all the while: only this is painted again for it */
+  will-change: transform;
 }
 
 .pp-console-keys {
@@ -999,18 +1006,21 @@ button.pp-tv {
 
 .pp-eq i {
   width: 3px;
-  height: 35%;
+  height: 100%;
   border-radius: 1px;
   background: var(--yellow);
+  transform: scaleY(0.35);
+  transform-origin: bottom;
 }
 
+.pp-eq i:nth-child(2) { transform: scaleY(0.8); }
 .pp-eq.is-on i { animation: pp-eq 0.7s ease-in-out infinite alternate; }
-.pp-eq i:nth-child(2) { height: 80%; animation-delay: -0.35s !important; }
-.pp-eq i:nth-child(3) { animation-delay: -0.55s !important; }
+.pp-eq.is-on i:nth-child(2) { animation-delay: -0.35s; }
+.pp-eq.is-on i:nth-child(3) { animation-delay: -0.55s; }
 
 @keyframes pp-eq {
-  from { height: 25%; }
-  to { height: 100%; }
+  from { transform: scaleY(0.25); }
+  to { transform: scaleY(1); }
 }
 
 @media (min-width: 700px) and (min-height: 480px) {
@@ -1020,31 +1030,43 @@ button.pp-tv {
 }
 
 /* Full screen: just the picture, with the console over it while the mouse moves */
-.pp-player:fullscreen {
+.pp-main:has(.pp-player.is-full) { z-index: 60; }
+
+.pp-show:has(.pp-player.is-full) {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  container-type: normal;
+}
+
+/* Nothing to draw behind the picture */
+.pp-app:has(.pp-player.is-full) :is(.pp-rail, .pp-panel, .pp-stage, .pp-watermark) { visibility: hidden; }
+
+.pp-player.is-full {
   gap: 0;
   height: 100%;
   background: #000;
 }
 
-.pp-player:fullscreen .pp-player-stage { flex: 1; min-height: 0; max-height: none; aspect-ratio: auto; }
+.pp-player.is-full .pp-player-stage { flex: 1; min-height: 0; max-height: none; aspect-ratio: auto; }
 
-.pp-player:fullscreen .pp-player-set {
+.pp-player.is-full .pp-player-set {
   width: 100%;
   height: 100%;
   aspect-ratio: auto;
 }
 
-.pp-player:fullscreen .pp-tv {
+.pp-player.is-full .pp-tv {
   padding: 0;
   border: 0;
   border-radius: 0;
   box-shadow: none;
 }
 
-.pp-player:fullscreen .pp-tv-screen { border: 0; border-radius: 0; box-shadow: none; }
-.pp-player:fullscreen .pp-tv-foot { display: none; }
+.pp-player.is-full .pp-tv-screen { border: 0; border-radius: 0; box-shadow: none; }
+.pp-player.is-full .pp-tv-foot { display: none; }
 
-.pp-player:fullscreen .pp-console {
+.pp-player.is-full .pp-console {
   position: absolute;
   right: 0;
   bottom: 24px;
@@ -1167,8 +1189,6 @@ button.pp-tv {
   border-radius: 999px;
   background: rgba(205, 207, 217, 0.32);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 1px 3px rgba(0, 0, 0, 0.45);
-  -webkit-backdrop-filter: blur(4px);
-  backdrop-filter: blur(4px);
   pointer-events: auto;
   cursor: grab;
   will-change: transform;
@@ -1194,7 +1214,7 @@ button.pp-tv {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pp-static,
+  .pp-static::before,
   .pp-switch,
   .pp-live .pp-cone,
   .pp-live .pp-bob,

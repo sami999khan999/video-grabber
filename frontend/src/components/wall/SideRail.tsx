@@ -22,10 +22,12 @@ interface SideRailProps {
   desktop?: boolean;
   /** Something is on in the player */
   playing?: boolean;
+  /** ...and it's a song. A video needs the drawing time: nothing else moves */
+  music?: boolean;
 }
 
 /** Big square tabs with tilted sticker names (a row on small screens). */
-export function SideRail({ view, onView, counts, desktop = false, playing = false }: SideRailProps) {
+export function SideRail({ view, onView, counts, desktop = false, playing = false, music = false }: SideRailProps) {
   const items = desktop ? [...ITEMS.slice(0, 3), PLAYER, ITEMS[3], SETTINGS] : ITEMS;
   return (
     <nav aria-label="Sections" className="pp-rail" style={{ ["--tiles" as string]: items.length }}>
@@ -48,7 +50,7 @@ export function SideRail({ view, onView, counts, desktop = false, playing = fals
               </span>
               {item.id === "play" && playing && (
                 <span className="absolute -right-2 -top-2 grid size-6 place-items-center rounded-full border-2 border-[var(--ink)] bg-[var(--ink-3)]">
-                  <Bars playing />
+                  <Bars playing={music} />
                 </span>
               )}
               {!!count && (

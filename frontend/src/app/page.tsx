@@ -248,7 +248,7 @@ export default function Home() {
       />
 
       <main className="pp-main">
-        <SideRail view={view} onView={setView} counts={{ queue: active.length + failed, saved }} desktop={desktop} playing={playing} />
+        <SideRail view={view} onView={setView} counts={{ queue: active.length + failed, saved }} desktop={desktop} playing={playing} music={nowOn?.music} />
 
         <section className="pp-show" aria-label={view === "play" ? "Player" : "TV wall"}>
           {view !== "play" && (
