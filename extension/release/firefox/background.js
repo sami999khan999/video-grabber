@@ -307,10 +307,10 @@ chrome.runtime.onMessage.addListener((message, _sender, reply) => {
 /** The overlay's lookups, kept for the click that follows (per tab) */
 const overlayKey = (tabId) => `overlay:${tabId}`;
 
-/** Look up what a player plays: the frame's page (an embedded player), the tab's page, then the stream seen. */
-async function overlayInfo({ pageUrl, frameUrl }, tab) {
+/** Look up what a player plays: the link of a hover preview, or else the frame's page (an embedded player), the tab's page, then the stream seen. */
+async function overlayInfo({ pageUrl, frameUrl, linkUrl }, tab) {
   // A frame can't see the address of the page around it; the tab can
-  const candidates = [...new Set([frameUrl, pageUrl || tab.url].filter((u) => /^https?:/.test(u || "")))];
+  const candidates = [...new Set((linkUrl ? [linkUrl] : [frameUrl, pageUrl || tab.url]).filter((u) => /^https?:/.test(u || "")))];
   let lastError = null;
   for (const url of candidates) {
     try {

@@ -85,11 +85,12 @@
   };
 
   const STYLE = `
-    :host { all: initial; }
+    :host { all: initial; position: fixed; top: 0; left: 0; width: 0; height: 0; }
     * { box-sizing: border-box; }
     .wrap { position: fixed; z-index: 2147483647; display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
       font: 500 13px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #f4f1e8;
       transition: opacity .2s ease; }
+    .wrap.left { align-items: flex-start; }
     .wrap.faded { opacity: 0; }
     .wrap.faded .dl { pointer-events: none; }
 
@@ -190,10 +191,24 @@
     for (const type of ["mousedown", "mouseup", "pointerdown", "pointerup", "click", "dblclick", "keydown", "wheel", "contextmenu"]) {
       wrap.addEventListener(type, (e) => e.stopPropagation());
     }
+    // Inside a preview's link, a click must not open it
+    wrap.addEventListener("click", (e) => e.preventDefault());
   }
 
-  /** Where the button lives: inside a fullscreen player's element, or the page */
+  /** The link around a hover preview (a thumbnail that plays), which says what video it is */
+  function previewLink(v) {
+    const link = v?.closest("a[href]");
+    if (!link || !/^https?:/.test(link.href)) return null;
+    return link.href.split("#")[0] === location.href.split("#")[0] ? null : link;
+  }
+
+  /**
+   * Where the button lives: inside a fullscreen player's element, or the page. On a hover preview
+   * it's inside the preview's link: anywhere else, reaching for it would leave the preview and end it.
+   */
   function container() {
+    const link = host.showPopover && previewLink(video);
+    if (link) return link;
     const full = document.fullscreenElement || document.webkitFullscreenElement;
     return full && full.tagName !== "VIDEO" ? full : document.documentElement;
   }
@@ -201,7 +216,17 @@
   function mount() {
     if (!host) build();
     const parent = container();
-    if (host.parentNode !== parent) parent.append(host);
+    if (host.parentNode === parent) return;
+    const preview = parent.tagName === "A";
+    host.remove();
+    hovering = false;
+    if (preview) host.setAttribute("popover", "manual");
+    else host.removeAttribute("popover");
+    parent.append(host);
+    // The top layer, so the preview's edges don't clip the menu
+    if (preview) host.showPopover();
+    // Previews keep their own controls (YouTube's mute) in the right corner
+    parts.wrap.classList.toggle("left", preview);
   }
 
   function unmount() {
@@ -209,6 +234,7 @@
     frame = 0;
     closeMenu();
     host?.remove();
+    hovering = false;
     video = null;
   }
 
@@ -231,6 +257,8 @@
     frame = 0;
     if (!video || !video.isConnected || !enabled) return unmount();
     const r = video.getBoundingClientRect();
+    // A preview that ended: the page hides its player and keeps it for the next one
+    if (!r.width && !r.height) return unmount();
     const visible = r.width >= MIN_WIDTH && r.height >= MIN_HEIGHT && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
     if (!visible && !menuOpen && !hovering) {
       parts.wrap.classList.add("faded");
@@ -238,8 +266,10 @@
       // Clamp to the window: a player taller or wider than the view keeps the button in sight
       const top = Math.max(INSET, Math.min(r.top + INSET, innerHeight - 48));
       const right = Math.max(INSET, innerWidth - Math.min(r.right, innerWidth) + INSET);
+      const left = parts.wrap.classList.contains("left");
       parts.wrap.style.top = `${top}px`;
-      parts.wrap.style.right = `${right}px`;
+      parts.wrap.style.right = left ? "auto" : `${right}px`;
+      parts.wrap.style.left = left ? `${Math.max(INSET, r.left + INSET)}px` : "auto";
     }
     frame = requestAnimationFrame(place);
   }
@@ -334,7 +364,7 @@
 
   async function lookUp() {
     show(header(document.title || "This video"), el("div", { class: "body" }, state("busy", "Finding the qualities\u2026")));
-    const reply = await send({ type: "overlay-info", frameUrl: location.href, pageUrl: window.top === window ? location.href : null });
+    const reply = await send({ type: "overlay-info", frameUrl: location.href, pageUrl: window.top === window ? location.href : null, linkUrl: previewLink(video)?.href });
     if (!menuOpen) return;
     if (!reply?.ok) {
       const text = reply?.offline ? "Video Grabber isn't running. Start it, then try again." : reply?.error || "No video found here.";
