@@ -13,10 +13,6 @@ use crate::util::write_atomic;
 pub struct Folders {
     pub video: String,
     pub music: String,
-    pub programs: String,
-    pub compressed: String,
-    pub documents: String,
-    pub other: String,
 }
 
 impl Default for Folders {
@@ -29,10 +25,6 @@ impl Default for Folders {
         Folders {
             video: at("Video"),
             music: at("Music"),
-            programs: at("Programs"),
-            compressed: at("Compressed"),
-            documents: at("Documents"),
-            other: at("Other"),
         }
     }
 }
@@ -40,12 +32,8 @@ impl Default for Folders {
 impl Folders {
     pub fn get(&self, category: &str) -> &str {
         match category {
-            "video" => &self.video,
             "music" => &self.music,
-            "programs" => &self.programs,
-            "compressed" => &self.compressed,
-            "documents" => &self.documents,
-            _ => &self.other,
+            _ => &self.video,
         }
     }
 
@@ -53,10 +41,6 @@ impl Folders {
         Some(match category {
             "video" => &mut self.video,
             "music" => &mut self.music,
-            "programs" => &mut self.programs,
-            "compressed" => &mut self.compressed,
-            "documents" => &mut self.documents,
-            "other" => &mut self.other,
             _ => return None,
         })
     }

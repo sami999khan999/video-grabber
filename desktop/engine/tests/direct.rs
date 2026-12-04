@@ -145,8 +145,8 @@ async fn segmented_download_survives_a_broken_server() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     };
     assert_eq!(done["filename"], "archive.zip");
-    assert_eq!(done["category"], "compressed");
-    let saved = std::fs::read(out.join("compressed").join("archive.zip")).unwrap();
+    assert_eq!(done["category"], "video");
+    let saved = std::fs::read(out.join("video").join("archive.zip")).unwrap();
     assert_eq!(saved.len(), SIZE);
     if let Some(at) = saved.iter().zip(files.data.iter()).position(|(a, b)| a != b) {
         let bad = saved.iter().zip(files.data.iter()).filter(|(a, b)| a != b).count();

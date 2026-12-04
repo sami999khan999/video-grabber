@@ -860,7 +860,8 @@ impl Manager {
     async fn download_once(self: &Arc<Self>, job: &Job, cancel: &CancellationToken, proxy_url: &str, cookies: Option<&Path>) -> Result<Finished, Failure> {
         let cfg = config::get();
         let (program, mut args) = ytdlp::base_args(cookies, &job.headers).map_err(Failure::Error)?;
-        let outtmpl = job.workdir.join("%(id)s.%(ext)s");
+        // Cut to 80 bytes: some sites' ids are hundreds long, more than a file name may be
+        let outtmpl = job.workdir.join("%(id).80B.%(ext)s");
         args.extend(
             [
                 "--newline",
@@ -1144,10 +1145,9 @@ fn stream_count(info: &Value, filename: Option<&str>) -> usize {
         }
     }
     let name = filename.map(|f| f.rsplit(['/', '\\']).next().unwrap_or(f)).unwrap_or("");
-    let id = info.get("id").and_then(Value::as_str).filter(|s| *s != "NA");
     let fid = info.get("format_id").and_then(Value::as_str).filter(|s| *s != "NA");
-    match (id, fid) {
-        (Some(id), Some(fid)) if name.starts_with(&format!("{id}.f{fid}.")) => 2,
+    match fid {
+        Some(fid) if name.contains(&format!(".f{fid}.")) => 2,
         _ => 1,
     }
 }

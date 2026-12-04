@@ -87,7 +87,7 @@ export interface Job {
   finished_at: number | null;
   /** Desktop app only: "direct" for files fetched over several connections */
   mode?: string | null;
-  /** Desktop app only: the folder it goes to (video, music, programs …) */
+  /** Desktop app only: the folder it goes to (video or music) */
   category?: string | null;
   /** Desktop app only: not before this unix time ("Start at…") */
   start_at?: number | null;
@@ -125,7 +125,7 @@ export interface StationStatus {
 
 export const isDesktop = (status?: StationStatus | null) => status?.app === "desktop";
 
-export const CATEGORIES = ["video", "music", "programs", "compressed", "documents", "other"] as const;
+export const CATEGORIES = ["video", "music"] as const;
 export type Category = (typeof CATEGORIES)[number];
 
 /** The desktop app's settings (the Docker server only has speed_limit_kbps) */

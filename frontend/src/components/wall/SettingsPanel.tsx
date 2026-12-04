@@ -8,10 +8,6 @@ import { CATEGORIES, Category, DesktopSettings, videoApi } from "@/lib/api";
 const FOLDER_NAMES: Record<Category, string> = {
   video: "Video",
   music: "Music",
-  programs: "Programs",
-  compressed: "Compressed",
-  documents: "Documents",
-  other: "Other",
 };
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -80,7 +76,7 @@ export function SettingsPanel({ version }: SettingsPanelProps) {
         </p>
       )}
 
-      <Section title="Download folders" note="Each kind of file goes to its own folder.">
+      <Section title="Download folders" note="Videos and music each go to their own folder.">
         <ul className="space-y-2">
           {CATEGORIES.map((c) => (
             <li key={c} className="flex items-center gap-2 rounded-xl border-2 border-[var(--ink)] bg-[#0a0c0f] px-3 py-2">

@@ -413,7 +413,8 @@ class JobManager:
         opts = dict(
             noprogress=True,
             noplaylist=True,
-            outtmpl=os.path.join(job.dir, "%(id)s.%(ext)s"),
+            # Cut to 80 bytes: some sites' ids are hundreds long, more than a file name may be
+            outtmpl=os.path.join(job.dir, "%(id).80B.%(ext)s"),
             # Merged video + audio goes into mp4 when the codecs allow it, mkv otherwise
             merge_output_format="mp4/mkv",
             format=format_selector(job.format_id),
@@ -663,8 +664,7 @@ def _stream_count(info, filename):
     if info.get("requested_formats"):
         return len(info["requested_formats"])
     name = os.path.basename(filename or "")
-    part = f"{info.get('id')}.f{info.get('format_id')}."
-    return 2 if info.get("id") and info.get("format_id") and name.startswith(part) else 1
+    return 2 if info.get("format_id") and f".f{info['format_id']}." in name else 1
 
 
 def _remove_dirs(paths):

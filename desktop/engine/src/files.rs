@@ -1,39 +1,40 @@
-//! Where finished files go: IDM-style category folders, clean names, no overwrites.
+//! Where finished files go: the Video and Music folders, clean names, no overwrites.
 
 use std::path::{Path, PathBuf};
 
-pub const CATEGORIES: [&str; 6] = ["video", "music", "programs", "compressed", "documents", "other"];
+pub const CATEGORIES: [&str; 2] = ["video", "music"];
 
 /// The category a yt-dlp download goes to, from the format asked for
 pub fn category_for_format(format_id: &str) -> &'static str {
     if format_id.starts_with("audio") { "music" } else { "video" }
 }
 
-/// The category of a plain file, from its name
+/// The category of a plain file, from its name: audio is music, everything else is video
 pub fn category_for_name(name: &str) -> &'static str {
-    let lower = name.to_lowercase();
-    let ext = lower.rsplit('.').next().unwrap_or("");
-    let tar_like = [".tar.gz", ".tar.xz", ".tar.bz2", ".tar.zst", ".tgz"].iter().any(|s| lower.ends_with(s));
-    if tar_like {
-        return "compressed";
-    }
-    match ext {
-        "mp4" | "mkv" | "webm" | "avi" | "mov" | "m4v" | "flv" | "wmv" | "ts" | "3gp" | "mpg" | "mpeg" => "video",
+    match name.to_lowercase().rsplit('.').next().unwrap_or("") {
         "mp3" | "m4a" | "aac" | "flac" | "wav" | "ogg" | "opus" | "wma" | "aiff" | "alac" => "music",
-        "exe" | "msi" | "deb" | "appimage" | "rpm" | "dmg" | "pkg" | "apk" | "flatpak" | "snap" => "programs",
-        "zip" | "rar" | "7z" | "tar" | "gz" | "xz" | "bz2" | "zst" | "iso" | "lz" | "lzma" | "cab" => "compressed",
-        "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "epub" | "odt" | "ods" | "odp" | "txt"
-        | "rtf" | "csv" | "mobi" | "djvu" => "documents",
-        _ => "other",
+        _ => "video",
     }
+}
+
+/// File systems take names of up to 255 bytes, and letters outside English take 2 to 4 each.
+/// This leaves room for " (12)" and the extension.
+const MAX_STEM_BYTES: usize = 220;
+
+fn cut_bytes(s: &str, max: usize) -> &str {
+    let mut end = s.len().min(max);
+    while !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
 }
 
 /// jobs.py safe_title: letters, digits and a few marks; "video" when nothing is left.
 pub fn safe_title(title: &str) -> String {
     let kept: String = title.chars().filter(|c| c.is_alphanumeric() || " .-_()[]".contains(*c)).collect();
     // Windows refuses names ending in a dot or a space
-    let mut name: String = kept.trim().trim_end_matches(['.', ' ']).chars().take(180).collect();
-    name = name.trim().to_string();
+    let name: String = kept.trim().chars().take(180).collect();
+    let name = cut_bytes(&name, MAX_STEM_BYTES).trim_end_matches(['.', ' ']).to_string();
     let reserved = ["con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "lpt1", "lpt2", "lpt3"];
     if name.is_empty() || reserved.contains(&name.to_lowercase().as_str()) {
         return "video".into();
@@ -52,7 +53,10 @@ pub fn safe_filename(name: &str) -> String {
     if cleaned.is_empty() || cleaned.starts_with('.') && cleaned.len() < 2 {
         "download".into()
     } else {
-        cleaned.chars().take(200).collect()
+        // Cut the name, not the extension
+        let (stem, ext) = split_name(&cleaned);
+        let (stem, ext) = if ext.len() > 20 { (cleaned.as_str(), "") } else { (stem.as_str(), ext.as_str()) };
+        format!("{}{ext}", cut_bytes(stem, MAX_STEM_BYTES).trim_end())
     }
 }
 
@@ -112,10 +116,19 @@ mod tests {
         assert_eq!(split_name("a.tar.gz"), ("a".into(), ".tar.gz".into()));
         assert_eq!(split_name("noext"), ("noext".into(), "".into()));
         assert_eq!(split_name(".bashrc"), (".bashrc".into(), "".into()));
-        assert_eq!(category_for_name("Setup.EXE"), "programs");
-        assert_eq!(category_for_name("x.tar.gz"), "compressed");
-        assert_eq!(category_for_name("book.epub"), "documents");
+        assert_eq!(category_for_name("Clip.MP4"), "video");
+        assert_eq!(category_for_name("song.FLAC"), "music");
+        assert_eq!(category_for_name("x.tar.gz"), "video");
         assert_eq!(category_for_format("audio-mp3"), "music");
+    }
+
+    #[test]
+    fn long_names_fit_the_file_system() {
+        let long = "ভিডিও".repeat(60);
+        assert!(safe_title(&long).len() <= MAX_STEM_BYTES);
+        let name = safe_filename(&format!("{long}.mp4"));
+        assert!(name.len() <= 240 && name.ends_with(".mp4"), "{name}");
+        assert!(safe_filename(&format!("a.{}", "x".repeat(400))).len() <= MAX_STEM_BYTES);
     }
 
     #[test]

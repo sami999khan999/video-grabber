@@ -87,8 +87,8 @@ the [desktop releases](https://github.com/sami999khan999/video-grabber/releases?
 On first start it downloads yt-dlp, FFmpeg and Deno (about 150 MB, checked against their published
 checksums), then keeps yt-dlp up to date every day. On top of what the Docker server does:
 
-- **Files go straight into folders**: Video, Music, Programs, Compressed, Documents and Other under
-  `Downloads/Video Grabber`, each one changeable. Finished downloads have **Show in folder**.
+- **Files go straight into folders**: Video and Music under `Downloads/Video Grabber`,
+  each one changeable. Finished downloads have **Show in folder**.
 - **Lives in the tray** and starts with the computer. Closing the window keeps downloads going.
 - **Notifications** when a download is done (**Open file**, **Open folder**) or fails.
 - **A download button on every playing video** (this video or the whole playlist), plus **video
