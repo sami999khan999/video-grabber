@@ -8,10 +8,12 @@ interface CookiesPanelProps {
   cookies: StationStatus["cookies"] | undefined;
   detail: StationStatus["cookies_detail"] | undefined;
   onChanged: () => void;
+  /** The desktop app keeps them on this computer, and only this computer can reach it */
+  desktop?: boolean;
 }
 
 /** Explains the "confirm you're not a bot" block and takes a cookies.txt upload. */
-export function CookiesPanel({ cookies, detail, onChanged }: CookiesPanelProps) {
+export function CookiesPanel({ cookies, detail, onChanged, desktop = false }: CookiesPanelProps) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -141,7 +143,9 @@ export function CookiesPanel({ cookies, detail, onChanged }: CookiesPanelProps) 
         {[
           "Log in to YouTube in your browser (a spare account is safest).",
           'Install a cookie exporter such as "Get cookies.txt LOCALLY" and export youtube.com as cookies.txt.',
-          "Upload that file here. It stays on this server (in the data volume) until you remove it.",
+          desktop
+            ? "Upload that file here. It stays on this computer, in Video Grabber's data folder, until you remove it."
+            : "Upload that file here. It stays on this server (in the data volume) until you remove it.",
         ].map((text, i) => (
           <li key={i} className="flex items-start gap-3">
             <span className="pp-badge h-7 w-7 shrink-0 text-[13px]">{i + 1}</span>
@@ -151,7 +155,9 @@ export function CookiesPanel({ cookies, detail, onChanged }: CookiesPanelProps) 
       </ol>
 
       <p className="text-[12px] font-semibold text-[var(--muted)]">
-        Anyone who can open this page can use the account behind these cookies, so keep the app private.
+        {desktop
+          ? "Only programs on this computer can reach the app, but anything that can read your files can read these cookies too."
+          : "Anyone who can open this page can use the account behind these cookies, so keep the app private."}
       </p>
     </div>
   );

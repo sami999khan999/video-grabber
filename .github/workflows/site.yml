@@ -1,0 +1,39 @@
+# The website (site/, a Cloudflare Worker) deploys itself when it changes on main.
+# Download links and the update feed follow new desktop releases on their own: no deploy needed.
+#
+# Needs the repository secrets CLOUDFLARE_API_TOKEN (a token with "Edit Cloudflare Workers"
+# permissions) and CLOUDFLARE_ACCOUNT_ID.
+name: Website
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", ".github/workflows/site.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: website
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: Deploy to Cloudflare
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install
+        working-directory: site
+        run: npm install --no-audit --no-fund
+
+      - name: Deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: site
+          command: deploy

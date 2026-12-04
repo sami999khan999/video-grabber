@@ -1,11 +1,17 @@
 <div align="center">
 
-# 📺 Video Grabber
+### 📺 Video Grabber
 
-### A wall of TVs for [yt-dlp](https://github.com/yt-dlp/yt-dlp)
+<h1>Any video,<br>straight to your disk.</h1>
 
-Paste a video or playlist link, pick any quality (up to 4K) or audio only,
-and watch every download come in live on its own TV.
+Grab videos, whole playlists and audio from YouTube and 1,800+ sites in up to 4K,
+with a download button right on the video and every download live on its own TV.
+
+**[Download](https://video-grabber.prodigycorp.workers.dev)** &nbsp;·&nbsp; **Desktop app** for Windows and Linux &nbsp;·&nbsp; **Docker** server &nbsp;·&nbsp; **Chrome** and **Firefox** extension &nbsp;·&nbsp; Private: runs on your machine
+
+| 🎬 Any quality | 📂 Whole playlists | ⬇️ Button on the video | ⚡ Several connections | 🗓️ Scheduler |
+| :---: | :---: | :---: | :---: | :---: |
+| Up to 4K, or MP3 / M4A | Pick videos, or grab them all | One click, inline quality menu | Fast downloads, pause and resume | Download overnight, speed limits |
 
 [![Docker Hub](https://img.shields.io/badge/Docker_Hub-sami999%2Fvideo--grabber-2496ED?logo=docker&logoColor=white)](https://hub.docker.com/r/sami999/video-grabber)
 [![Docker version](https://img.shields.io/docker/v/sami999/video-grabber?sort=semver&logo=docker&logoColor=white&label=version)](https://hub.docker.com/r/sami999/video-grabber/tags)
@@ -67,6 +73,56 @@ docker compose up -d
 
 </details>
 
+## 🖥️ Desktop app
+
+The same TV wall and API, running natively on Windows and Linux, with no Docker. Download it from
+the [desktop releases](https://github.com/sami999khan999/video-grabber/releases?q=desktop-v&expanded=true):
+
+| | Download | |
+|---|---|---|
+| **Windows** | `Video Grabber_…_x64-setup.exe` or `.msi` | Installs per user, no admin needed |
+| **Linux** | `Video Grabber_…_amd64.AppImage` | `chmod +x` it and run; it updates itself |
+| | `Video Grabber_…_amd64.deb` | Debian, Ubuntu, Mint |
+
+On first start it downloads yt-dlp, FFmpeg and Deno (about 150 MB, checked against their published
+checksums), then keeps yt-dlp up to date every day. On top of what the Docker server does:
+
+- **Files go straight into folders**: Video and Music under `Downloads/Video Grabber`,
+  each one changeable. Finished downloads have **Show in folder**.
+- **Lives in the tray** and starts with the computer. Closing the window keeps downloads going.
+- **Notifications** when a download is done (**Open file**, **Open folder**) or fails.
+- **A download button on every playing video** (this video or the whole playlist), plus **video
+  downloads handed to the app**, with the [browser extension](#-browser-extension). The extension
+  starts the app when it isn't running.
+- **Several connections per file** for direct downloads, with pause and resume that survive a restart.
+- **Scheduler**: download only between set hours on set days, then do nothing, sleep or shut down.
+  **Start at…** next to Grab holds a single grab until a time.
+- **Clipboard watch**: copy a video link anywhere and the app offers to download it.
+
+> [!NOTE]
+> The app uses port **7845**, like the container. Stop the container first (`docker compose down`),
+> or the app tells you the port is taken. The Windows installers aren't code-signed yet, so
+> SmartScreen may warn: **More info → Run anyway**.
+
+Settings and the download list live in `~/.local/share/video-grabber` on Linux and
+`%APPDATA%\video-grabber` on Windows. Linux needs WebKitGTK 4.1 (preinstalled on most desktops;
+the `.deb` pulls it in).
+
+<details>
+<summary><b>Build it yourself</b></summary>
+
+```bash
+cd frontend && NEXT_PUBLIC_API_BASE=/api pnpm build   # the wall the app serves
+cd ../desktop/app && npx @tauri-apps/cli@2 build      # installers in desktop/target/release/bundle
+```
+
+Linux needs `webkit2gtk-4.1` and `libayatana-appindicator` (plus their `-dev` packages on
+Debian/Ubuntu). `cargo run -p vg-server` runs the engine without a window, and
+`desktop/tests/contract.mjs` checks its API against the Django server's. A `desktop-v*` tag builds
+and publishes the installers ([`desktop-release.yml`](.github/workflows/desktop-release.yml)).
+
+</details>
+
 ## ✨ Features
 
 | | |
@@ -115,13 +171,17 @@ docker compose up -d
 ## 🧩 Browser extension
 
 Grab straight from the page you're watching. The extension in [`extension/`](extension/) talks to
-your server: its popup lists every quality for the current tab, queues downloads and shows their
-progress live. A right-click menu, a badge counting active downloads, notifications and auto-save
-to your Downloads folder come with it.
+the desktop app or your server: its popup lists every quality for the current tab, queues downloads
+and shows their progress live. A right-click menu, a badge counting active downloads, notifications
+and auto-save to your Downloads folder come with it.
 
-On sites the server doesn't know, turn on **Detect videos on any site** in the extension's
-settings: while a page plays, the popup lists the file or stream it loads under **Playing on this
-page**, ready to grab. DRM-protected services (Netflix, Spotify…) stay out of reach by design.
+It puts a **Download** button on every playing video (click it for the qualities, right on the
+video). With the desktop app it also hands video files the browser would download to the app, and
+starts the app when it isn't running.
+
+On sites the server doesn't know, the extension watches what a page plays (**Detect videos on any
+site**, on by default): the popup lists the file or stream under **Playing on this page**, ready
+to grab. DRM-protected services (Netflix, Spotify…) stay out of reach by design.
 
 <table>
   <tr>
@@ -208,6 +268,7 @@ Pass with `-e NAME=value` (or `environment:` in Compose).
 | `DOWNLOAD_DIR` | `/downloads` | Where jobs write their files (emptied on start) |
 | `COOKIES_FILE` | unset | A mounted `cookies.txt` to use when none was uploaded |
 | `WEB_THREADS` | `32` | Gunicorn threads; each open tab holds one for its live stream |
+| `WEB_TIMEOUT` | `120` | Seconds a silent Gunicorn worker gets before it is restarted |
 | `TIME_ZONE` / `LANGUAGE_CODE` | `UTC` / `en-us` | Django localisation |
 
 > [!NOTE]

@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "Video Grabber",
   "short_name": "Video Grabber",
-  "version": "1.10.7",
-  "description": "Send videos and playlists to your Video Grabber server: pick any quality or audio only, and watch the downloads live.",
+  "version": "2.0.0",
+  "description": "Grab videos, playlists and files with Video Grabber (desktop app or Docker server): any quality, a download button right on the video, live progress.",
   "homepage_url": "https://github.com/sami999khan999/video-grabber",
   "icons": {
     "16": "icons/icon-16.png",
@@ -31,16 +31,25 @@
     "storage",
     "alarms",
     "webRequest",
-    "cookies"
+    "cookies",
+    "nativeMessaging"
   ],
   "host_permissions": [
-    "http://localhost/*",
-    "http://127.0.0.1/*",
-    "https://*.youtube.com/*"
-  ],
-  "optional_host_permissions": [
     "http://*/*",
     "https://*/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "overlay.js"
+      ],
+      "all_frames": true,
+      "run_at": "document_idle"
+    }
   ],
   "background": {
     "scripts": [

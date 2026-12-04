@@ -57,6 +57,8 @@ const state = {
   stream: null,
   // Server not answering: the popup shows the "off air" card and reconnects on its own
   offline: false,
+  // The desktop app answers (files go straight to its folders) rather than the Docker server
+  desktop: false,
   // Last link tuned in, so it can be looked up again once the server is back
   lastUrl: "",
   tabId: null,
@@ -143,8 +145,13 @@ async function init() {
 
 async function checkServer() {
   try {
-    const status = await VG.api("/status/");
+    const status = await VG.serverStatus({ fresh: true });
+    state.desktop = VG.isDesktop(status);
+    // The app runs on this computer: its name says more than an address
+    $("server-label").textContent = state.desktop ? "Desktop app" : new URL(state.server).host;
+    $("server-label").title = state.server;
     setLink(true);
+    renderJobs();
     const parallel = status.max_parallel ? `${status.max_parallel} parallel` : "all at once";
     $("link-dot").title = `Connected · ${parallel} · ${status.cookies ? "cookies on" : "no cookies"}`;
     // Servers older than the speed limit don't send it
@@ -187,27 +194,49 @@ async function reconnect() {
 
 function renderOffline() {
   const box = $("source");
+  const local = VG.isLocal(state.server);
+  const note = h("p", { class: "meta start-note", "aria-live": "polite" });
+  const start = async (e) => {
+    const button = e.currentTarget;
+    button.disabled = true;
+    button.textContent = "Starting…";
+    if (await VG.startApp()) return reconnect();
+    button.disabled = false;
+    button.textContent = "Start Video Grabber";
+    note.textContent = "The Video Grabber app isn't installed on this computer (or couldn't start). Install it, or run the Docker server below.";
+    docker.open = true;
+  };
+  const docker = h(
+    "details",
+    { class: "docker" },
+    h("summary", {}, "Running it with Docker?"),
+    h("pre", {}, "docker compose up -d"),
+    h("p", { class: "meta" }, "in the project folder, or:"),
+    h("pre", {}, VG.runCommand(state.server)),
+  );
+  if (!local) docker.open = true;
   box.replaceChildren(
     h(
       "div",
       { class: "offline" },
       h("div", { class: "off-tv" }, h("img", { src: "icons/icon-128.png", alt: "" }), h("span", { class: "sticker red" }, "Off air")),
-      h("h1", { class: "title" }, "The server is off"),
-      h("p", { class: "meta" }, `Nothing answers at ${state.server}. Start the container and this popup reconnects by itself.`),
-      h("pre", {}, "docker compose up -d"),
-      h("p", { class: "meta" }, "in the project folder, or:"),
-      h("pre", {}, VG.runCommand(state.server)),
+      h("h1", { class: "title" }, "Video Grabber isn't running"),
+      h("p", { class: "meta" }, `Nothing answers at ${state.server}. Start it and this popup reconnects by itself.`),
       h(
         "div",
         { class: "offline-actions" },
-        h("button", { class: "btn yellow small", onclick: reconnect }, "Try again"),
+        local && h("button", { class: "btn yellow small", onclick: start }, "Start Video Grabber"),
+        h("button", { class: `btn small ${local ? "" : "yellow"}`, onclick: reconnect }, "Try again"),
         h("button", { class: "btn small", onclick: () => chrome.runtime.openOptionsPage() }, "Settings"),
       ),
+      note,
+      docker,
     ),
   );
 }
 
 function openStation() {
+  // The TV wall in a browser tab, at this link when there is one (the app serves it too)
   const link = state.source?.webpage_url || "";
   chrome.tabs.create({ url: link ? `${state.server}/?url=${encodeURIComponent(link)}` : state.server });
 }
@@ -864,7 +893,10 @@ function jobRow(job) {
           () => run(VG.api(`/jobs/${job.id}/priority/`, { method: "POST", body: { on: !job.priority } })),
           { class: `icon-btn ${job.priority ? "on" : ""}`, "aria-pressed": String(!!job.priority) },
         ),
-      job.status === "done" && button("Save file", "save", () => chrome.downloads.download({ url: `${state.server}/api/jobs/${job.id}/file/` })),
+      job.status === "done" &&
+        (state.desktop
+          ? button("Show in folder", "save", () => run(VG.api(`/jobs/${job.id}/reveal/`, { method: "POST" })))
+          : button("Save file", "save", () => chrome.downloads.download({ url: `${state.server}/api/jobs/${job.id}/file/` }))),
       (job.status === "error" || job.status === "cancelled") &&
         button("Retry", "retry", () =>
           run(VG.api(`/jobs/${job.id}/retry/`, { method: "POST" }).then((j) => chrome.runtime.sendMessage({ type: "track", ids: [j.id] }))),

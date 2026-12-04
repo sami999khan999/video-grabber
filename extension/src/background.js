@@ -118,6 +118,8 @@ const handleJobs = serial(async (jobs) => {
   const settings = await VG.getSettings();
   const { pending = {} } = await chrome.storage.local.get("pending");
   const byId = new Map(jobs.map((j) => [j.id, j]));
+  // The desktop app puts files in their folders and announces them itself
+  const desktop = VG.isDesktop(await VG.serverStatus().catch(() => null));
 
   for (const id of Object.keys(pending)) {
     const job = byId.get(id);
@@ -125,10 +127,12 @@ const handleJobs = serial(async (jobs) => {
       delete pending[id];
     } else if (job.status === "done") {
       delete pending[id];
+      if (desktop) continue;
       if (settings.autoSave) saveFile(job, settings.server);
       notify(`done:${id}`, "Ready", `${job.title || job.url}${job.notice ? `\n${job.notice}` : ""}`);
     } else if (job.status === "error") {
       delete pending[id];
+      if (desktop) continue;
       notify(`error:${id}`, "Download failed", `${job.title || job.url}\n${job.error || ""}`);
     } else if (job.status === "cancelled") {
       delete pending[id];
@@ -142,7 +146,9 @@ const handleJobs = serial(async (jobs) => {
 });
 
 function saveFile(job, server) {
-  // The server names the file (Content-Disposition); the browser's download manager does the rest
+  // The server names the file (Content-Disposition); the browser's download manager does the rest.
+  // Never caught and handed back to the app (see "Catch browser downloads")
+  passThrough.add(`${server}/api/jobs/${job.id}/file/`);
   chrome.downloads.download({ url: `${server}/api/jobs/${job.id}/file/` });
 }
 
@@ -204,8 +210,8 @@ chrome.webRequest.onHeadersReceived.addListener(
 );
 
 const recordMedia = serialMedia(async (details, { manifest, type, size }) => {
-  const { server } = await VG.getSettings();
-  if (details.url.startsWith(server)) return;
+  const { server, detect } = await VG.getSettings();
+  if (!detect || details.url.startsWith(server)) return;
 
   let tab;
   try {
@@ -293,3 +299,213 @@ chrome.runtime.onMessage.addListener((message, _sender, reply) => {
   VG.syncYouTubeLogin().then(reply);
   return true;
 });
+
+// --- the floating "Download" button on videos ---------------------------------------------
+// overlay.js runs on every site (manifest content script). It asks here for the formats; the
+// lookup works like the right-click menu.
+
+/** The overlay's lookups, kept for the click that follows (per tab) */
+const overlayKey = (tabId) => `overlay:${tabId}`;
+
+/** Look up what a player plays: the link of a hover preview, or else the frame's page (an embedded player), the tab's page, then the stream seen. */
+async function overlayInfo({ pageUrl, frameUrl, linkUrl }, tab) {
+  // A frame can't see the address of the page around it; the tab can
+  const candidates = [...new Set((linkUrl ? [linkUrl] : [frameUrl, pageUrl || tab.url]).filter((u) => /^https?:/.test(u || "")))];
+  let lastError = null;
+  for (const url of candidates) {
+    try {
+      if (VG.isYouTube(url)) await VG.freshYouTubeLogin();
+      const cookies = await VG.cookieTextFor([url]);
+      const source = await VG.api("/info/", { method: "POST", body: { url, cookies } });
+      await chrome.storage.session.set({ [overlayKey(tab.id)]: { source, cookies } });
+      return { ok: true, source };
+    } catch (err) {
+      if (err.offline) return { ok: false, offline: true, error: err.message };
+      lastError = err;
+    }
+  }
+  // A site the server can't read: the video the tab was seen playing
+  const media = (await VG.detectedMedia(tab.id)).filter((m) => m.kind !== "file" || !m.size || m.size > 512 * 1024);
+  if (media.length) {
+    const source = {
+      kind: "media",
+      title: tab.title,
+      entries: media.map((m) => ({ url: m.url, kind: m.kind, ext: m.ext, size: m.size, headers: m.headers, pageUrl: m.pageUrl })),
+    };
+    await chrome.storage.session.set({ [overlayKey(tab.id)]: { source } });
+    return { ok: true, source };
+  }
+  return { ok: false, error: lastError?.message || "No video found here." };
+}
+
+/** Queue what was picked in the overlay's menu */
+async function overlayGrab({ choice }, tab) {
+  const saved = (await chrome.storage.session.get(overlayKey(tab.id)))[overlayKey(tab.id)];
+  if (!saved) throw new Error("Look the video up again.");
+  const { source, cookies } = saved;
+  const status = await VG.serverStatus().catch(() => null);
+  let items;
+  if (choice.pick) {
+    // The TV wall's playlist picker, in a tab next to this one
+    const link = source.webpage_url;
+    chrome.tabs.create({ url: `${(await VG.getSettings()).server}/?url=${encodeURIComponent(link)}`, index: tab.index + 1 });
+    return { ok: true, opened: true };
+  }
+  const current = source.kind === "playlist" && choice.scope === "current" && source.entries.find((e) => e.id === source.current);
+  if (current) {
+    // Just the video playing inside the playlist (a Mix, an album)
+    items = [{ url: current.url, format_id: choice.format_id, label: choice.label, title: current.title, thumbnail: current.thumbnail, cookies }];
+  } else if (source.kind === "playlist") {
+    items = source.entries.map((e) => ({ url: e.url, format_id: choice.format_id, label: choice.label, title: e.title, thumbnail: e.thumbnail, group: source.title }));
+  } else if (source.kind === "media") {
+    const m = source.entries[choice.index];
+    const direct = m.kind === "file" && VG.hasFeature(status, "direct");
+    items = [{
+      url: m.url,
+      format_id: "best",
+      label: choice.label,
+      title: source.title || tab.title,
+      headers: m.headers,
+      cookies: await VG.cookieTextFor([m.pageUrl, m.url]),
+      ...(direct ? { mode: "direct", filename: fileNameFor(source.title || tab.title, m.ext), size: m.size || undefined } : {}),
+    }];
+  } else {
+    items = [{ url: source.webpage_url, format_id: choice.format_id, label: choice.label, title: source.title, thumbnail: source.thumbnail, cookies }];
+  }
+  const { jobs } = await VG.api("/jobs/", { method: "POST", body: { items } });
+  await track(jobs.map((j) => j.id));
+  notify("queued", items.length > 1 ? `Queued ${items.length} videos` : "Queued", `${(current && current.title) || source.title || tab.title} · ${choice.label}`);
+  return { ok: true, count: jobs.length };
+}
+
+const fileNameFor = (title, ext) => {
+  const name = (title || "video").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 150) || "video";
+  return ext ? `${name}.${ext}` : name;
+};
+
+chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  const tab = sender.tab;
+  if (!tab) return false;
+  const run = (work) => {
+    work.then(reply, (err) => reply({ ok: false, error: err.message, offline: !!err.offline }));
+    return true;
+  };
+  if (message.type === "overlay-info") return run(overlayInfo(message, tab));
+  if (message.type === "overlay-grab") return run(overlayGrab(message, tab));
+  if (message.type === "overlay-hide-site") {
+    return run(
+      (async () => {
+        const { overlayHidden } = await VG.getSettings();
+        const host = message.host;
+        if (host && !overlayHidden.includes(host)) await chrome.storage.local.set({ overlayHidden: [...overlayHidden, host] });
+        return { ok: true };
+      })(),
+    );
+  }
+  if (message.type === "catch-bypass") {
+    // Alt-click on a link: let the browser download it itself
+    passThrough.add(message.url);
+    setTimeout(() => passThrough.delete(message.url), 15_000);
+    reply(true);
+    return false;
+  }
+  return false;
+});
+
+// --- catch video downloads -----------------------------------------------------------------
+// With the desktop app running, video files the browser would download go to the app instead:
+// it fetches them over several connections into its Video folder. Everything else stays with the
+// browser. Alt-click on a link, or the switch in Settings, keeps a video in the browser too.
+
+// Addresses the browser should download itself (re-issued downloads, auto-saves, alt-clicks)
+const passThrough = new Set();
+let catchRules = null;
+
+async function catchSettings() {
+  if (catchRules && Date.now() - catchRules.at < 60_000) return catchRules.value;
+  const value = await VG.api("/settings/", { autoStart: false });
+  catchRules = { at: Date.now(), value: value.catch || null };
+  return catchRules.value;
+}
+
+// Video Grabber is for video: archives, installers, documents and the like always stay with the
+// browser, whatever list the app has. The same list as VIDEO_EXTENSIONS in the engine's settings.rs.
+const VIDEO_EXT = new Set(["mp4", "mkv", "webm", "avi", "mov", "m4v", "flv", "wmv", "mpg", "mpeg", "ts", "m2ts", "3gp", "ogv", "mts", "vob", "f4v", "asf", "rm", "rmvb", "divx", "mxf"]);
+
+const extensionOf = (name) => (name.toLowerCase().match(/\.(tar\.(?:gz|xz|bz2|zst)|[a-z0-9]{1,8})$/)?.[1] || "").replace(/^tar\./, "");
+const baseName = (path) => (path || "").split(/[\\/]/).pop();
+
+/** Should the app take this download? Then the name to give it */
+async function shouldCatch(item) {
+  const url = item.finalUrl || item.url;
+  if (!/^https?:/.test(url) || item.byExtensionId === chrome.runtime.id) return null;
+  if (passThrough.has(url) || passThrough.has(item.url)) {
+    passThrough.delete(url);
+    passThrough.delete(item.url);
+    return null;
+  }
+  const settings = await VG.getSettings();
+  if (!settings.catchDownloads || url.startsWith(settings.server)) return null;
+  let rules;
+  try {
+    if (!VG.hasFeature(await VG.serverStatus(), "catch")) return null;
+    rules = await catchSettings();
+  } catch {
+    return null; // the app isn't running: the browser keeps the download
+  }
+  if (!rules?.enabled) return null;
+  const name = baseName(item.filename) || baseName(decodeURIComponent(new URL(url).pathname));
+  const ext = extensionOf(name);
+  if (!ext || !VIDEO_EXT.has(ext) || !rules.extensions.includes(ext)) return null;
+  if (item.mime && !/^(video\/|application\/(octet-stream|x-mpegurl|vnd\.apple\.mpegurl|x-matroska|mp4))/i.test(item.mime)) return null;
+  const size = item.totalBytes > 0 ? item.totalBytes : item.fileSize > 0 ? item.fileSize : 0;
+  if (size && size < (rules.min_size_mb || 0) * 1024 * 1024) return null;
+  return { url, name, ext, size };
+}
+
+if (chrome.downloads.onDeterminingFilename) {
+  // Chrome: decide once the server has named the file (download.php?id=1 → setup.exe)
+  chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
+    shouldCatch(item).then(async (caught) => {
+      if (caught) await handOver(item, caught);
+      suggest();
+    }, () => suggest());
+    return true;
+  });
+} else {
+  chrome.downloads.onCreated.addListener(async (item) => {
+    const caught = await shouldCatch(item);
+    if (caught) await handOver(item, caught);
+  });
+}
+
+async function handOver(item, { url, name, ext, size }) {
+  // Take it from the browser before it writes much
+  try {
+    await chrome.downloads.cancel(item.id);
+    await chrome.downloads.erase({ id: item.id });
+  } catch {
+    return;
+  }
+  const headers = { "User-Agent": navigator.userAgent };
+  if (item.referrer) headers.Referer = item.referrer;
+  let cookies = null;
+  try {
+    // Downloads behind a login need it; it only goes to the app on this computer
+    const found = await chrome.cookies.getAll({ url });
+    if (found.length) cookies = VG.toCookieText(found);
+  } catch {
+    // no permission for that site
+  }
+  const item_ = { url, mode: "direct", label: ext.toUpperCase(), title: name, headers, ...(name ? { filename: name } : {}), ...(size ? { size } : {}), ...(cookies ? { cookies } : {}) };
+  try {
+    const { jobs } = await VG.api("/jobs/", { method: "POST", body: { items: [item_] } });
+    await track(jobs.map((j) => j.id));
+    notify("caught", "Downloading in Video Grabber", name || url);
+  } catch (err) {
+    // The app said no: give the download back to the browser
+    passThrough.add(url);
+    chrome.downloads.download({ url, ...(name ? { filename: name } : {}) });
+    notify("catch-failed", "Downloading in the browser instead", err.message);
+  }
+}

@@ -98,10 +98,6 @@ desktop/
      |---|---|
      | Video | video downloads |
      | Music | audio formats |
-     | Programs | exe, msi, deb, AppImage, rpm |
-     | Compressed | zip, rar, 7z, tar.* |
-     | Documents | pdf, doc*, xls*, ppt*, epub |
-     | Other | everything else |
 
      They all live under `~/Downloads/Video Grabber/`.
    - `/jobs/<id>/file/` still serves the file, for remote use.

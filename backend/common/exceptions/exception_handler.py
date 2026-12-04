@@ -1,7 +1,6 @@
 from django.utils.timezone import now
 from rest_framework.response import Response
 
-from common.utils.log import log
 from .app_errors import AppError, get_custom_error
 from .exception_data import ExceptionDataParser
 
@@ -28,4 +27,5 @@ def custom_exception_handler(exc, context):
 
     error_json = err.to_dict(path, timestamp, method, view_name)
 
-    return Response(error_json, status=error_json.get("status_code"))
+    # The code sits inside error_json["error"]; send it as the HTTP status too
+    return Response(error_json, status=err.status_code)

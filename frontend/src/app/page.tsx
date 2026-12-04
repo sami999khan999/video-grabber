@@ -8,10 +8,12 @@ import { CookiesPanel } from "@/components/wall/CookiesPanel";
 import { JobsPanel } from "@/components/wall/JobsPanel";
 import { SideRail, View } from "@/components/wall/SideRail";
 import { TopBar } from "@/components/wall/TopBar";
+import { SettingsPanel } from "@/components/wall/SettingsPanel";
+import { ToolsSetup } from "@/components/wall/ToolsSetup";
 import { PRESETS, TunePanel } from "@/components/wall/TunePanel";
 import { TvWall } from "@/components/wall/TvWall";
 import { useJobs } from "@/hooks/use-jobs";
-import { isActive, Job, NewJob, SourceInfo, StationStatus, videoApi } from "@/lib/api";
+import { isActive, isDesktop, Job, NewJob, SourceInfo, StationStatus, videoApi } from "@/lib/api";
 import { useGlassScrollAll } from "@/lib/glass-scroll";
 
 const AUTO_SAVE_KEY = "video-grabber:auto-save";
@@ -50,6 +52,15 @@ function useAutoSave(): [boolean, (value: boolean) => void] {
   return [value, set];
 }
 
+/** The next time the clock shows HH:MM (today, or tomorrow when that's passed), as unix seconds */
+const nextTime = (hhmm: string) => {
+  const [h, m] = hhmm.split(":").map(Number);
+  const at = new Date();
+  at.setHours(h, m, 0, 0);
+  if (at.getTime() <= Date.now()) at.setDate(at.getDate() + 1);
+  return Math.floor(at.getTime() / 1000);
+};
+
 const isBotBlock = (message?: string | null) => !!message && /cookies/i.test(message) && /bot|sign/i.test(message);
 
 export default function Home() {
@@ -63,8 +74,12 @@ export default function Home() {
   const [preset, setPreset] = useState("best");
   const [actionError, setActionError] = useState<string | null>(null);
   const [autoSave, changeAutoSave] = useAutoSave();
+  const [startAt, setStartAt] = useState("");
+  const { data: status } = useQuery({ queryKey: ["status"], queryFn: videoApi.status });
+  // The desktop app saves files into folders itself; the browser doesn't need to
+  const desktop = isDesktop(status);
 
-  const { jobs: serverJobs, speed: serverSpeed, connected, track } = useJobs(autoSave);
+  const { jobs: serverJobs, speed: serverSpeed, connected, track } = useJobs(autoSave && !!status && !desktop);
   // Jobs being removed disappear right away, without waiting for the server to confirm
   const [removing, setRemoving] = useState<Set<string>>(new Set());
   // Newest first
@@ -72,7 +87,6 @@ export default function Home() {
     () => serverJobs.filter((j) => !removing.has(j.id)).sort((a, b) => b.created_at - a.created_at),
     [serverJobs, removing],
   );
-  const { data: status } = useQuery({ queryKey: ["status"], queryFn: videoApi.status });
 
   const tune = useMutation({
     mutationFn: (link: string) => videoApi.fetchInfo(link),
@@ -117,7 +131,7 @@ export default function Home() {
   }, [tuneLink]);
 
   const queue = useMutation({
-    mutationFn: (items: NewJob[]) => videoApi.queue(items),
+    mutationFn: (items: NewJob[]) => videoApi.queue(desktop && startAt ? items.map((i) => ({ ...i, start_at: nextTime(startAt) })) : items),
     onSuccess: ({ jobs: created }) => {
       track(created.map((j) => j.id));
       setActionError(null);
@@ -224,6 +238,7 @@ export default function Home() {
             view={view}
             onView={setView}
             counts={{ queue: active.length + failed, saved }}
+            settings={desktop}
           />
         </div>
 
@@ -291,11 +306,18 @@ export default function Home() {
                 onClear={() => remove(jobs.filter((j) => !isActive(j)), videoApi.clear())}
                 onRemoveAll={() => remove(jobs, videoApi.clear(true))}
                 onOpenCookies={() => setView("auth")}
+                onReveal={desktop ? (job) => run(videoApi.reveal(job.id).then(() => undefined)) : undefined}
               />
             )}
             {view === "auth" && (
-              <CookiesPanel cookies={status?.cookies} detail={status?.cookies_detail} onChanged={() => queryClient.invalidateQueries({ queryKey: ["status"] })} />
+              <CookiesPanel
+                cookies={status?.cookies}
+                detail={status?.cookies_detail}
+                desktop={desktop}
+                onChanged={() => queryClient.invalidateQueries({ queryKey: ["status"] })}
+              />
             )}
+            {view === "settings" && desktop && <SettingsPanel version={status?.version} />}
           </div>
         </aside>
       </main>
@@ -314,7 +336,11 @@ export default function Home() {
         grabbing={queue.isPending}
         activeCount={active.length}
         onDetails={() => setView("queue")}
+        startAt={desktop ? startAt : undefined}
+        onStartAt={desktop ? setStartAt : undefined}
       />
+
+      {desktop && status?.tools_ready === false && <ToolsSetup />}
     </div>
   );
 }

@@ -21,3 +21,10 @@ README.md
 cookies.txt
 **/*.tsbuildinfo
 frontend/next-env.d.ts
+
+# Not part of the image (it copies backend/ and frontend/ only); desktop/target alone is gigabytes
+desktop
+site
+extension
+docs
+.github

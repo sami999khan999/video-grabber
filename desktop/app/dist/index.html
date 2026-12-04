@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Video Grabber</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: radial-gradient(circle at 30% 20%, #1c2129, #08090b 70%);
+        color: #f4f1e8;
+        font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      }
+      main {
+        max-width: 520px;
+        padding: 28px 30px;
+        border-radius: 18px;
+        background: #14181d;
+        border: 2.5px solid #08090b;
+        box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.08), 0 14px 40px rgba(0, 0, 0, 0.5);
+      }
+      .sticker {
+        display: inline-block;
+        padding: 2px 10px;
+        border-radius: 999px;
+        background: #ff3d3d;
+        color: #08090b;
+        border: 2px solid #08090b;
+        font-weight: 800;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+      }
+      .sticker.wait {
+        background: #ffd43b;
+      }
+      h1 {
+        margin: 12px 0 6px;
+        font: italic 900 26px/1.15 "Playfair Display", Georgia, serif;
+      }
+      p {
+        color: #c9ced6;
+      }
+      pre {
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: #0a0c0f;
+        border: 2px solid #08090b;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      button {
+        height: 38px;
+        padding: 0 16px;
+        border-radius: 999px;
+        border: 2.5px solid #08090b;
+        background: #ffd43b;
+        color: #08090b;
+        font: 800 13px/1 system-ui, sans-serif;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <span class="sticker wait" id="tag">Starting</span>
+      <h1 id="title">Video Grabber is starting…</h1>
+      <p id="text">One moment.</p>
+      <pre id="detail" hidden></pre>
+      <p id="actions" hidden><button type="button" onclick="location.reload()">Try again</button></p>
+    </main>
+    <script>
+      // The app opens this page with #port-taken or #error=<message> when its engine can't start
+      const hash = window.__VG_PROBLEM || decodeURIComponent(location.hash.slice(1));
+      const $ = (id) => document.getElementById(id);
+      const fail = (title, text, detail) => {
+        $("tag").textContent = "Off air";
+        $("tag").className = "sticker";
+        $("title").textContent = title;
+        $("text").textContent = text;
+        if (detail) {
+          $("detail").hidden = false;
+          $("detail").textContent = detail;
+        }
+      };
+      if (hash.startsWith("port-taken")) {
+        const port = hash.split(":")[1] || "7845";
+        fail(
+          "Another Video Grabber is running",
+          `Port ${port} already answers as a Video Grabber server, most likely the Docker one. The app and the container can't both use it. Stop the container, then start the app again:`,
+          "docker compose down",
+        );
+      } else if (hash.startsWith("error=")) {
+        fail(
+          "Video Grabber couldn't start",
+          "Something else may be using its port. Close it, or start the app with another port (VG_PORT=7850), then try again.",
+          hash.slice(6),
+        );
+      }
+    </script>
+  </body>
+</html>

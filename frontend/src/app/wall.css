@@ -239,6 +239,7 @@ body {
 .pp-sticker.is-pink { background: var(--pink); }
 .pp-sticker.is-red { background: var(--red); color: #fff; }
 .pp-sticker.is-lime { background: var(--lime); }
+.pp-sticker.is-violet { background: var(--violet); color: #fff; }
 .pp-sticker.is-dark { background: var(--ink); color: var(--yellow); box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.5); }
 
 /* Panel card with a striped top edge */

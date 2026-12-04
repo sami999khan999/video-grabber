@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, ListX, Pause, Play, RotateCcw, Trash2, TriangleAlert, X, Zap } from "lucide-react";
+import { Download, FolderOpen, ListX, Pause, Play, RotateCcw, Trash2, TriangleAlert, X, Zap } from "lucide-react";
 import { byPriority, canPause, formatBytes, formatDuration, isActive, Job, saveJobFile } from "@/lib/api";
 
 const LOOK: Record<Job["status"], { text: string; tone: string }> = {
@@ -27,9 +27,11 @@ interface JobsPanelProps {
   onClear: () => void;
   onRemoveAll: () => void;
   onOpenCookies: () => void;
+  /** The desktop app puts files in folders itself: "Show in folder" instead of saving */
+  onReveal?: (job: Job) => void;
 }
 
-export function JobsPanel({ mode, jobs, autoSave, onAutoSave, onRetry, onPrioritize, onPause, onRemove, onClear, onRemoveAll, onOpenCookies }: JobsPanelProps) {
+export function JobsPanel({ mode, jobs, autoSave, onAutoSave, onRetry, onPrioritize, onPause, onRemove, onClear, onRemoveAll, onOpenCookies, onReveal }: JobsPanelProps) {
   const list = (mode === "saved" ? jobs.filter((j) => j.status === "done") : jobs.filter((j) => j.status !== "done")).sort(byPriority);
   const finished = jobs.filter((j) => !isActive(j)).length;
 
@@ -43,16 +45,20 @@ export function JobsPanel({ mode, jobs, autoSave, onAutoSave, onRetry, onPriorit
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-2 text-[13px] font-bold">
-          <button
-            role="switch"
-            aria-checked={autoSave}
-            aria-label="Save files automatically when they finish"
-            className="pp-toggle"
-            onClick={() => onAutoSave(!autoSave)}
-          />
-          Auto-save when done
-        </label>
+        {onReveal ? (
+          <span className="text-[13px] font-semibold text-[var(--muted)]">Files go straight to your download folders.</span>
+        ) : (
+          <label className="flex items-center gap-2 text-[13px] font-bold">
+            <button
+              role="switch"
+              aria-checked={autoSave}
+              aria-label="Save files automatically when they finish"
+              className="pp-toggle"
+              onClick={() => onAutoSave(!autoSave)}
+            />
+            Auto-save when done
+          </label>
+        )}
         <div className="ml-auto flex gap-2">
           <button className="pp-btn is-small" onClick={onClear} disabled={finished === 0}>
             <Trash2 size={14} strokeWidth={2.75} /> Clear finished
@@ -67,13 +73,17 @@ export function JobsPanel({ mode, jobs, autoSave, onAutoSave, onRetry, onPriorit
         <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-2xl border-[2.5px] border-dashed border-white/15 p-8 text-center">
           <span className="pp-sticker is-dark">{mode === "saved" ? "Nothing saved yet" : "Dead air"}</span>
           <span className="text-[13px] font-semibold text-[var(--muted)]">
-            {mode === "saved" ? "Finished downloads show up here for a few hours." : "Tune in a link and grab something."}
+            {mode === "saved"
+              ? onReveal
+                ? "Finished downloads show up here."
+                : "Finished downloads show up here for a few hours."
+              : "Tune in a link and grab something."}
           </span>
         </div>
       ) : (
         <ul className="pp-scroll -mr-2 min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-2">
           {list.map((job) => (
-            <JobRow key={job.id} job={job} onRetry={onRetry} onPrioritize={onPrioritize} onPause={onPause} onRemove={onRemove} onOpenCookies={onOpenCookies} />
+            <JobRow key={job.id} job={job} onRetry={onRetry} onPrioritize={onPrioritize} onPause={onPause} onRemove={onRemove} onOpenCookies={onOpenCookies} onReveal={onReveal} />
           ))}
         </ul>
       )}
@@ -88,6 +98,7 @@ function JobRow({
   onPause,
   onRemove,
   onOpenCookies,
+  onReveal,
 }: {
   job: Job;
   onRetry: (job: Job) => void;
@@ -95,6 +106,7 @@ function JobRow({
   onPause: (job: Job) => void;
   onRemove: (job: Job) => void;
   onOpenCookies: () => void;
+  onReveal?: (job: Job) => void;
 }) {
   const look = LOOK[job.status];
   const active = isActive(job);
@@ -142,11 +154,16 @@ function JobRow({
               </div>
             </div>
             <div className="flex shrink-0 gap-1.5">
-              {job.status === "done" && (
-                <button className="pp-btn is-icon is-yellow" onClick={() => saveJobFile(job)} aria-label="Save file" title="Save file">
-                  <Download size={15} strokeWidth={3} />
-                </button>
-              )}
+              {job.status === "done" &&
+                (onReveal ? (
+                  <button className="pp-btn is-icon is-yellow" onClick={() => onReveal(job)} aria-label="Show in folder" title="Show in folder">
+                    <FolderOpen size={15} strokeWidth={2.75} />
+                  </button>
+                ) : (
+                  <button className="pp-btn is-icon is-yellow" onClick={() => saveJobFile(job)} aria-label="Save file" title="Save file">
+                    <Download size={15} strokeWidth={3} />
+                  </button>
+                ))}
               {(canPause(job) || job.status === "paused") && (
                 <button
                   className={`pp-btn is-icon ${job.status === "paused" ? "is-yellow" : ""}`}
