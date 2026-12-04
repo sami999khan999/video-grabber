@@ -483,12 +483,14 @@ h2.gold { margin-bottom: 36px; width: fit-content; }
 .off-row .brand { font-size: 16px; color: var(--paper); }
 .off-row a { color: var(--paper); }
 .off-row a:hover { color: var(--yellow); }
+.off-row span:empty { display: none; }
 .off small { color: var(--muted); font-size: 13px; }
 
-/* --- smaller screens: the rail moves to the bottom like a remote --- */
+/* --- smaller screens --- */
 @media (max-width: 1080px) {
   .hero { grid-template-columns: 1fr; min-height: 0; }
-  .hero h1 { max-width: 12ch; }
+  .hero h1 { font-size: clamp(44px, 8vw, 72px); max-width: 14ch; }
+  .lede { max-width: 46ch; }
   .guide-grid { grid-template-columns: 1fr; }
   .tuner { grid-template-columns: 1fr; }
   .tuner-buttons { grid-template-columns: repeat(4, 1fr); }
@@ -499,41 +501,125 @@ h2.gold { margin-bottom: 36px; width: fit-content; }
   .tv:last-child { grid-column: 1 / -1; }
   .big .tv-screen { min-height: 380px; }
 }
+/* Tablets and phones on their side: the pile stays next to the pitch */
+@media (min-width: 761px) and (max-width: 1080px) and (orientation: landscape) {
+  .hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 24px; }
+  .hero h1 { font-size: clamp(36px, 5vw, 54px); }
+  .hero .btn { padding: 0 18px; }
+}
+/* Little height: the rail shrinks to its icons */
+@media (min-width: 761px) and (max-height: 600px) {
+  :root { --rail: 72px; --section: 80px; }
+  .rail { gap: 12px; }
+  .ch .tile { width: 46px; height: 44px; }
+  .ch .tile svg { width: 22px; height: 22px; }
+  .ch .label { position: absolute; opacity: 0; pointer-events: none; }
+  .ch.active .tile { outline-offset: 0; }
+  .top { height: 56px; }
+  html { scroll-padding-top: 70px; }
+  .hero { padding-block: 20px !important; }
+  .hero-copy { gap: 14px; }
+  .lede { font-size: 16px; }
+  .big .tv-screen { min-height: 300px; }
+}
+/* Phones: the rail moves to the bottom like a remote */
 @media (max-width: 760px) {
-  :root { --rail: 0px; --section: 80px; --gap: 18px; }
-  body { padding-bottom: 84px; }
+  :root { --rail: 0px; --section: 72px; --gap: 14px; --bar: calc(76px + env(safe-area-inset-bottom)); }
+  html { scroll-padding-top: 76px; }
   .top { padding: 0 16px; height: 60px; }
+  .top .brand { white-space: nowrap; font-size: clamp(16px, 5vw, 19px); }
   .top-right .pill:not(.link) { display: none; }
   .rail {
-    top: auto; bottom: 0; left: 0; right: 0; width: auto; height: 84px; flex-direction: row; justify-content: space-around;
-    border-right: 0; border-top: var(--line); padding: 0 10px;
+    top: auto; bottom: 0; left: 0; right: 0; width: auto; height: var(--bar); flex-direction: row; justify-content: center; gap: 0;
+    border-right: 0; border-top: var(--line); padding: 0 6px env(safe-area-inset-bottom);
   }
-  .ch.active .tile { outline-offset: 1px; }
-  .ch .tile { width: 50px; height: 44px; }
+  .ch { flex: 1 1 0; min-width: 0; max-width: 110px; }
+  .ch .tile { width: min(50px, 14vw); height: 42px; }
   .ch .tile svg { width: 22px; height: 22px; }
+  .ch .label { padding: 0 5px; font-size: clamp(9px, 2.7vw, 10.5px); }
+  .ch.active .tile { outline-offset: 1px; }
   main > section { width: calc(100% - 32px); }
-  .side, .tuned-side { display: none; }
+  h2.gold { margin-bottom: 24px; font-size: clamp(32px, 9.4vw, 48px); text-wrap: balance; }
+
+  .hero { gap: 20px; padding-block: 28px 0 !important; }
+  .hero-copy { gap: 18px; }
+  .hero h1 { font-size: clamp(40px, 12.6vw, 72px); }
+  .lede { font-size: 17px; }
+  .meta:not(:has(a)) { min-height: 0; }
+  .row { gap: 12px; width: 100%; }
+  .row .btn { flex: 1 1 200px; }
+  /* Closer to the pile, its edges off screen, so the TVs can be read */
+  .pile { width: calc(100% + 100px); margin-left: -50px; }
+  .badge { left: 15%; top: 0; }
+  main { overflow-x: clip; }
+
+  /* Feature TVs lie down: screen on the left, text on the right */
   .tvs { grid-template-columns: 1fr; }
   .tv.big { grid-column: auto; }
-  .big .tv-screen { min-height: 260px; }
-  .chips { gap: 6px; bottom: 14px; }
-  .chips button { padding: 0 13px; }
+  .tv { border-radius: 20px; }
+  .big .tv-screen { min-height: clamp(210px, 62vw, 340px); }
+  .big .tv-label h3 { font-size: 22px; }
+  .big .tv-label { padding-bottom: 18px; }
+  .tv:not(.big) { flex-direction: row; padding: 10px 10px 14px; }
+  .tv:not(.big) .tv-screen { flex: 0 0 40%; min-height: 116px; }
+  .tv:not(.big) .tv-label { flex: 1; padding: 4px 4px 4px 14px; }
+  .tv:not(.big) h3 { font-size: 17px; }
+  .tv:not(.big) p { font-size: 14px; }
+  .picks { gap: 5px; padding: 8px; }
+  .picks i::after { right: 2px; top: 2px; width: 15px; height: 15px; border-width: 1.5px; border-radius: 5px; font-size: 9px; }
+  .lanes { gap: 6px; padding: 0 12px; }
+  .lanes i { height: 9px; }
+  .night b { font-size: clamp(40px, 34cqw, 84px); }
+  .night span { height: 11px; }
+  #zap .card { gap: 12px; }
+  #zap .card b { font-size: clamp(13px, 12cqw, 30px); }
+  #zap .card small { font-size: 18px; }
   .knobs { display: none; }
-  .tuner-buttons { grid-template-columns: repeat(2, 1fr); }
-  .tuned { grid-template-columns: 1fr; padding: 12px; border-radius: var(--r-lg); }
-  .panel { padding: 26px 20px; min-height: 0; }
-  .code { flex-direction: column; }
-  .teletext { font-size: 20px; padding: 14px 16px; }
-  .ttx-band { margin-inline: -16px; padding-inline: 16px; }
-  .teletext details p { padding-left: 0; font-size: 20px; }
-  .ttx-foot { grid-template-columns: repeat(2, 1fr); }
-  .row .btn { flex: 1 1 100%; }
+  .chips { gap: 6px; bottom: 14px; }
+  .chips button { padding: 0 clamp(9px, 3.2vw, 16px); font-size: 14px; }
+
+  .steps { gap: 26px; }
+  .steps li { padding-left: 62px; }
+  .steps li::before { width: 44px; height: 44px; font-size: 27px; }
+  .steps li:not(:last-child)::after { left: 21px; top: 52px; bottom: -20px; }
+  .steps h3 { font-size: 19px; }
+  .guide-grid { gap: 36px; }
+  .feature { margin-top: 36px; }
+  /* The list of downloads, at a size that can be read */
+  .feature img { aspect-ratio: 1; object-fit: cover; object-position: 100% 0; }
   .ov-menu { width: 66%; padding: 7px; top: calc(4% + 34px); }
   .ov-head small, .ov-presets small { display: none; }
   .ov-head { padding-bottom: 5px; margin-bottom: 5px; }
   .ov-presets span { padding: 4px 6px; }
-  .off { margin-left: 0; }
-  .off-inner { width: calc(100% - 32px); }
+
+  /* The four choices in one row, so the picked one shows right below */
+  .get .sub { margin: -10px 0 22px; font-size: 16px; }
+  .tuner-buttons { gap: 8px; }
+  .tune { grid-template-columns: 1fr; grid-template-areas: "icon" "name"; justify-items: center; padding: 10px 2px 12px; }
+  .tune small, .tune.mine::after { display: none; }
+  .tune svg { width: 36px; height: 36px; }
+  .tune b { font-size: clamp(12px, 3.5vw, 16px); }
+  .tuned-side { display: none; }
+  .tuned { grid-template-columns: 1fr; padding: 10px 10px 16px; border-radius: var(--r-lg); }
+  .panel { padding: 22px 18px; min-height: 0; border-radius: 16px; }
+  .panel h3 { font-size: 25px; }
+  .sticker { font-size: 11px; white-space: normal; height: auto; min-height: 26px; width: auto; max-width: 100%; }
+  .code { flex-direction: column; }
+  .code pre { min-width: 0; padding-block: 12px; }
+
+  .teletext { font-size: 21px; padding: 14px 16px; }
+  .ttx-band { margin-inline: -16px; padding-inline: 16px; }
+  .teletext summary { padding: 13px 0; gap: 14px; }
+  .teletext details p { padding-left: 0; font-size: 20px; }
+  .ttx-foot { display: none; } /* the bar below has the same links */
+  .off { margin-left: 0; padding-bottom: var(--bar); }
+  .off-inner { width: calc(100% - 32px); padding: 40px 0 28px; }
+  .off-row { gap: 4px 24px; }
+  .off-row .brand { width: 100%; }
+}
+/* Fingers need more room than a pointer */
+@media (pointer: coarse) {
+  .off-row a, .ttx-foot a { display: inline-flex; align-items: center; min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
