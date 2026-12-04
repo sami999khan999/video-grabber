@@ -102,7 +102,7 @@ export function SettingsPanel({ version }: SettingsPanelProps) {
           title="Download only at set hours"
           note="Running downloads pause outside them and go on later."
           on={schedule.enabled}
-          onChange={(enabled) => setSchedule({ enabled })}
+          onChange={(enabled) => setSchedule({ enabled, scope: "queue" })}
         />
         {schedule.enabled && (
           <>
@@ -127,15 +127,6 @@ export function SettingsPanel({ version }: SettingsPanelProps) {
               <span className="text-[12px] font-semibold text-[var(--muted)]">to</span>
               <TimeInput label="To" value={schedule.stop} onChange={(stop) => setSchedule({ stop })} />
             </Row>
-            <Choice
-              label="Applies to"
-              value={schedule.scope}
-              options={[
-                ["queue", "All downloads"],
-                ["scheduled", "“Start at” only"],
-              ]}
-              onChange={(scope) => setSchedule({ scope })}
-            />
             <Choice
               label="When done"
               value={schedule.on_empty}

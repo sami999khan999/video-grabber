@@ -779,6 +779,7 @@ button.pp-tv {
   outline: none;
 }
 
+.pp-menu-item[aria-pressed="true"],
 .pp-menu-item[aria-selected="true"] {
   background: linear-gradient(180deg, #ffe680, #ffc61a);
   color: var(--ink);

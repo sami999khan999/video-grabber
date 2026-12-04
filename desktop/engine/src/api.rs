@@ -418,6 +418,37 @@ async fn open_folder(State(st): State<AppState>, data: Data) -> Response {
     }
 }
 
+/// The files in the download folders, as they are on disk
+async fn files_get(State(st): State<AppState>) -> Response {
+    let folders = st.settings.get().folders;
+    let list = tokio::task::spawn_blocking(move || {
+        files::CATEGORIES.map(|c| {
+            let dir = folders.get(c);
+            json!({"category": c, "path": dir, "entries": files::listing(std::path::Path::new(dir), 5, &mut 2000)})
+        })
+    });
+    match list.await {
+        Ok(folders) => Json(json!({"folders": folders})).into_response(),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+/// Play a downloaded file or open a subfolder; `reveal` selects it in the file manager instead
+async fn files_open(State(st): State<AppState>, data: Data) -> Response {
+    let category = str_field(data.get("category")).unwrap_or_else(|| "video".into());
+    let path = str_field(data.get("path")).unwrap_or_default();
+    let root = std::path::PathBuf::from(st.settings.get().folders.get(&category));
+    let Some(target) = files::inside(&root, &path) else {
+        return err(StatusCode::NOT_FOUND, "That file isn't there any more.");
+    };
+    // Only folders and media are opened: anything else could be a program
+    let reveal = data.get("reveal") == Some(&Value::Bool(true)) || !(target.is_dir() || files::is_media(&target));
+    match tokio::task::spawn_blocking(move || if reveal { opener::reveal(target) } else { opener::open(target) }).await {
+        Ok(Ok(())) => Json(json!({"ok": true})).into_response(),
+        _ => err(StatusCode::INTERNAL_SERVER_ERROR, "Couldn't open it."),
+    }
+}
+
 async fn app_show(State(st): State<AppState>, data: Data) -> Response {
     st.hooks.show_window(str_field(data.get("url")));
     Json(json!({"ok": true})).into_response()
@@ -586,6 +617,8 @@ pub fn router(state: AppState) -> Router {
         .route("/jobs/{id}/file/", get(job_file))
         .route("/jobs/{id}/reveal/", post(job_reveal))
         .route("/folders/open/", post(open_folder))
+        .route("/files/", get(files_get))
+        .route("/files/open/", post(files_open))
         .route("/app/show/", post(app_show))
         .route("/pick-folder/", post(pick_folder))
         .route("/tools/", get(tools_get))

@@ -145,6 +145,22 @@ export interface DesktopSettings {
   clipboard: boolean;
 }
 
+/** A file or folder inside a download folder */
+export interface FileEntry {
+  name: string;
+  dir: boolean;
+  size: number;
+  /** Unix seconds */
+  modified: number;
+  children: FileEntry[] | null;
+}
+
+export interface DownloadFolder {
+  category: Category;
+  path: string;
+  entries: FileEntry[];
+}
+
 export interface ToolsStatus {
   ready: boolean;
   tools: { name: string; path: string | null; source: "managed" | "system" | null; version: string | null }[];
@@ -257,6 +273,9 @@ export const videoApi = {
     ),
   openFolder: (category: Category) =>
     request<{ ok: boolean }>("/folders/open/", { method: "POST", body: JSON.stringify({ category }) }, "Couldn't open the folder."),
+  files: () => request<{ folders: DownloadFolder[] }>("/files/", { method: "GET" }, "Couldn't read the download folders."),
+  openFile: (category: Category, path: string, reveal = false) =>
+    request<{ ok: boolean }>("/files/open/", { method: "POST", body: JSON.stringify({ category, path, reveal }) }, "Couldn't open it."),
   reveal: (id: string) => request<{ ok: boolean }>(`/jobs/${id}/reveal/`, { method: "POST" }, "Couldn't show the file."),
   tools: () => request<ToolsStatus>("/tools/", { method: "GET" }, "Couldn't check the tools."),
   installTools: () => request<ToolsStatus>("/tools/install/", { method: "POST", body: "{}" }, "Couldn't start the download."),

@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { BottomBar } from "@/components/wall/BottomBar";
 import { CookiesPanel } from "@/components/wall/CookiesPanel";
+import { FilesPanel } from "@/components/wall/FilesPanel";
 import { JobsPanel } from "@/components/wall/JobsPanel";
 import { SideRail, View } from "@/components/wall/SideRail";
 import { TopBar } from "@/components/wall/TopBar";
@@ -12,6 +13,7 @@ import { SettingsPanel } from "@/components/wall/SettingsPanel";
 import { ToolsSetup } from "@/components/wall/ToolsSetup";
 import { PRESETS, TunePanel } from "@/components/wall/TunePanel";
 import { TvWall } from "@/components/wall/TvWall";
+import { nextTime } from "@/components/wall/StartAtMenu";
 import { useJobs } from "@/hooks/use-jobs";
 import { isActive, isDesktop, Job, NewJob, SourceInfo, StationStatus, videoApi } from "@/lib/api";
 import { useGlassScrollAll } from "@/lib/glass-scroll";
@@ -52,15 +54,6 @@ function useAutoSave(): [boolean, (value: boolean) => void] {
   return [value, set];
 }
 
-/** The next time the clock shows HH:MM (today, or tomorrow when that's passed), as unix seconds */
-const nextTime = (hhmm: string) => {
-  const [h, m] = hhmm.split(":").map(Number);
-  const at = new Date();
-  at.setHours(h, m, 0, 0);
-  if (at.getTime() <= Date.now()) at.setDate(at.getDate() + 1);
-  return Math.floor(at.getTime() / 1000);
-};
-
 const isBotBlock = (message?: string | null) => !!message && /cookies/i.test(message) && /bot|sign/i.test(message);
 
 export default function Home() {
@@ -90,6 +83,8 @@ export default function Home() {
 
   const tune = useMutation({
     mutationFn: (link: string) => videoApi.fetchInfo(link),
+    // What went wrong shows with the link it's about
+    onError: () => setView("tune"),
     onSuccess: (info, link) => {
       setUrl((current) => current || link);
       setSource(info);
@@ -131,7 +126,7 @@ export default function Home() {
   }, [tuneLink]);
 
   const queue = useMutation({
-    mutationFn: (items: NewJob[]) => videoApi.queue(desktop && startAt ? items.map((i) => ({ ...i, start_at: nextTime(startAt) })) : items),
+    mutationFn: (items: NewJob[]) => videoApi.queue(desktop && startAt ? items.map((i) => ({ ...i, start_at: nextTime(startAt).getTime() / 1000 })) : items),
     onSuccess: ({ jobs: created }) => {
       track(created.map((j) => j.id));
       setActionError(null);
@@ -206,7 +201,7 @@ export default function Home() {
   const speed = jobs.some((j) => j.status === "downloading") ? serverSpeed : 0;
   const saved = jobs.filter((j) => j.status === "done").length;
   const failed = jobs.filter((j) => j.status === "error").length;
-  const tuneError = tune.error?.message;
+  const tuneError = view === "tune" ? tune.error?.message : undefined;
 
   const reset = () => {
     setSource(null);
@@ -293,7 +288,8 @@ export default function Home() {
                 loadingMore={loadMore.isPending}
               />
             )}
-            {(view === "queue" || view === "saved") && (
+            {view === "saved" && desktop && <FilesPanel saved={saved} onError={setActionError} />}
+            {(view === "queue" || (view === "saved" && !desktop)) && (
               <JobsPanel
                 mode={view}
                 jobs={jobs}

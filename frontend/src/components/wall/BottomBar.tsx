@@ -1,6 +1,7 @@
 "use client";
 
-import { Clock, Link2, ListVideo, Loader2, Sparkles, X, Zap } from "lucide-react";
+import { Link2, ListVideo, Loader2, Sparkles, Zap } from "lucide-react";
+import { StartAtMenu } from "./StartAtMenu";
 
 interface BottomBarProps {
   url: string;
@@ -52,26 +53,7 @@ export function BottomBar({ url, onUrl, onTune, tuning, grabCount, grabLabel, on
         </form>
 
         <div className="flex gap-2">
-          {onStartAt && (
-            <label
-              className={`pp-btn shrink-0 !gap-1.5 !px-3 ${startAt ? "is-yellow" : ""}`}
-              title={startAt ? `Grabs wait until ${startAt}` : "Start at… (hold the grab until a time)"}
-            >
-              <Clock size={16} strokeWidth={2.75} />
-              <span className="sr-only">Start at</span>
-              <input
-                type="time"
-                value={startAt}
-                onChange={(e) => onStartAt(e.target.value)}
-                className={`bg-transparent font-bold outline-none [color-scheme:dark] ${startAt ? "w-[5.5rem]" : "w-6 opacity-0 absolute inset-0 cursor-pointer"}`}
-              />
-              {startAt && (
-                <button type="button" aria-label="Start now instead" onClick={(e) => (e.preventDefault(), onStartAt(""))}>
-                  <X size={14} strokeWidth={3} />
-                </button>
-              )}
-            </label>
-          )}
+          {onStartAt && <StartAtMenu value={startAt ?? ""} onChange={onStartAt} />}
           <button className="pp-btn flex-1 lg:flex-none" onClick={onDetails}>
             <ListVideo size={16} strokeWidth={2.75} /> On air
             <span className="pp-count">{activeCount}</span>

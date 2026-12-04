@@ -45,6 +45,7 @@
         "https://*/*"
       ],
       "js": [
+        "glass-scroll.js",
         "overlay.js"
       ],
       "all_frames": true,

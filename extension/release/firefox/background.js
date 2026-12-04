@@ -383,6 +383,20 @@ const fileNameFor = (title, ext) => {
   return ext ? `${name}.${ext}` : name;
 };
 
+/** The theme's fonts for the overlay, as base64 (messages carry JSON only) */
+const overlayFonts = () =>
+  Promise.all(
+    [
+      { file: "rubik.woff2", family: "VG Rubik", weight: "500 900" },
+      { file: "playfair-italic.woff2", family: "VG Playfair", weight: "900", style: "italic" },
+    ].map(async ({ file, ...font }) => {
+      const bytes = new Uint8Array(await (await fetch(chrome.runtime.getURL(`fonts/${file}`))).arrayBuffer());
+      let binary = "";
+      for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+      return { ...font, data: btoa(binary) };
+    }),
+  );
+
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   const tab = sender.tab;
   if (!tab) return false;
@@ -391,6 +405,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     return true;
   };
   if (message.type === "overlay-info") return run(overlayInfo(message, tab));
+  if (message.type === "overlay-fonts") return run(overlayFonts().then((fonts) => ({ ok: true, fonts })));
   if (message.type === "overlay-grab") return run(overlayGrab(message, tab));
   if (message.type === "overlay-hide-site") {
     return run(
