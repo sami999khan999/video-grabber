@@ -42,7 +42,7 @@ pub fn first_max_by<T, K: PartialOrd>(items: impl IntoIterator<Item = T>, key: i
 /// libraries it brings (ffmpeg did, and videos lost their sound). None: the variable goes.
 fn outside_env(vars: impl Iterator<Item = (String, String)>, appdir: &str) -> Vec<(String, Option<String>)> {
     vars.filter_map(|(name, value)| {
-        if name == "GTK_THEME" {
+        if name == "GTK_THEME" || name.starts_with("WEBKIT_") {
             return Some((name, None));
         }
         if !value.contains(appdir) {

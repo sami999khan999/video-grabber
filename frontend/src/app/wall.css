@@ -1262,8 +1262,8 @@ button.pp-tv {
   }
 }
 
-/* The Linux app's WebKit paints the whole wall again around anything that keeps moving on it, and
-   then everything else stutters: there the wall holds still (Providers.tsx sets the class) */
+/* Without the graphics card WebKitGTK paints the whole wall again around anything that keeps moving
+   on it, and then everything else stutters: there the wall holds still (Providers.tsx sets the class) */
 .vg-calm .pp-static::before {
   animation: none;
   will-change: auto;

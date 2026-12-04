@@ -55,12 +55,33 @@ impl engine::Hooks for AppHooks {
     }
 }
 
+/// NVIDIA's own driver on Linux. WebKitGTK up to 2.50 draws everything on the processor there.
+fn nvidia() -> bool {
+    cfg!(target_os = "linux") && std::path::Path::new("/proc/driver/nvidia/version").exists()
+}
+
+/// The WebKit inside the AppImage can use an NVIDIA card after all, as long as it stays away from
+/// what hangs or crashes with that driver: sharing buffers with the desktop, painting in a second
+/// GL context, and GStreamer's GL output. Films play at their own frame rate this way, also full screen.
+fn use_graphics_card() {
+    if !nvidia() || std::env::var_os("APPDIR").is_none() {
+        return;
+    }
+    for name in ["WEBKIT_FORCE_DMABUF_RENDERER", "WEBKIT_DMABUF_RENDERER_FORCE_SHM", "WEBKIT_SKIA_ENABLE_CPU_RENDERING", "WEBKIT_GST_DISABLE_GL_SINK"] {
+        if std::env::var_os(name).is_none() {
+            std::env::set_var(name, "1");
+        }
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if native::is_host_call(&args) {
         native::run_host();
         return;
     }
+    // Before anything else starts: the threads to come read it
+    use_graphics_card();
 
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
@@ -116,7 +137,7 @@ fn main() {
                 // Dragging files between folders is the page's own business
                 .disable_drag_drop_handler()
                 // The page is also open to ordinary browsers: this is how it knows the app's window
-                .initialization_script("window.__VG_APP = true;")
+                .initialization_script(format!("window.__VG_APP = true; window.__VG_CALM = {};", nvidia() && std::env::var_os("APPDIR").is_none()))
                 .title("Video Grabber")
                 .inner_size(1280.0, 840.0)
                 .min_inner_size(720.0, 520.0)

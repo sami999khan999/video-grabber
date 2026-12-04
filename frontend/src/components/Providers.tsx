@@ -13,10 +13,9 @@ export default function Providers({ children }: { children: React.ReactNode }) {
     },
   }));
 
-  // WebKitGTK, the Linux app's browser: see .vg-calm in wall.css
+  // The app says when it has to draw without the graphics card: see .vg-calm in wall.css
   useEffect(() => {
-    const ua = navigator.userAgent;
-    document.documentElement.classList.toggle("vg-calm", /Linux/.test(ua) && /AppleWebKit/.test(ua) && !/Chrom|Android/.test(ua));
+    document.documentElement.classList.toggle("vg-calm", (window as { __VG_CALM?: boolean }).__VG_CALM === true);
   }, []);
 
   return (
