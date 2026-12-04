@@ -1,16 +1,38 @@
 "use client";
 
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, Film, Folder, FolderOpen, Loader2, Music2 } from "lucide-react";
+import { ChevronDown, Film, Folder, FolderOpen, Loader2, Music2, Play } from "lucide-react";
 import { Category, DownloadFolder, FileEntry, formatBytes, videoApi } from "@/lib/api";
 
-const sizeOf = (entry: FileEntry): number => (entry.dir ? (entry.children ?? []).reduce((sum, e) => sum + sizeOf(e), 0) : entry.size);
-const filesIn = (entries: FileEntry[]): number => entries.reduce((sum, e) => sum + (e.dir ? filesIn(e.children ?? []) : 1), 0);
-const split = (path: string) => {
+const sizeOf = (entries: FileEntry[]): number => entries.reduce((sum, e) => sum + (e.dir ? sizeOf(e.children ?? []) : e.size), 0);
+const countOf = (entries: FileEntry[]): number => entries.reduce((sum, e) => sum + (e.dir ? countOf(e.children ?? []) : 1), 0);
+const summary = (entries: FileEntry[]) => {
+  const count = countOf(entries);
+  return count ? `${count} file${count === 1 ? "" : "s"}, ${formatBytes(sizeOf(entries))}` : "Empty";
+};
+
+const splitPath = (path: string) => {
   const at = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
   return [path.slice(0, at), path.slice(at + 1)];
 };
-const day = (seconds: number) => new Date(seconds * 1000).toLocaleDateString([], { month: "short", day: "numeric" });
+
+/** "Film.mp4" → ["Film", "MP4"] */
+const splitName = (name: string) => {
+  const at = name.lastIndexOf(".");
+  return at > 0 ? [name.slice(0, at), name.slice(at + 1).toUpperCase()] : [name, ""];
+};
+
+const day = (seconds: number) => {
+  const date = new Date(seconds * 1000);
+  const today = new Date();
+  if (date.toDateString() === today.toDateString()) return "Today";
+  today.setDate(today.getDate() - 1);
+  if (date.toDateString() === today.toDateString()) return "Yesterday";
+  return date.toLocaleDateString([], { month: "short", day: "numeric", year: date.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
+};
+
+type Open = (category: Category, path: string, reveal?: boolean) => void;
 
 interface FilesPanelProps {
   /** How many downloads are done: a new one means new files */
@@ -21,20 +43,16 @@ interface FilesPanelProps {
 /** The desktop app's Saved view: the download folders as they are on disk. */
 export function FilesPanel({ saved, onError }: FilesPanelProps) {
   const { data, error } = useQuery({ queryKey: ["files", saved], queryFn: videoApi.files, refetchInterval: 10_000, placeholderData: (previous) => previous });
-  const open = (category: Category, path: string, reveal = false) =>
-    videoApi.openFile(category, path, reveal).then(
+  const run = (action: Promise<unknown>) =>
+    action.then(
       () => onError(null),
       (err: Error) => onError(err.message),
     );
-  const openFolder = (category: Category) =>
-    videoApi.openFolder(category).then(
-      () => onError(null),
-      (err: Error) => onError(err.message),
-    );
+  const open: Open = (category, path, reveal) => run(videoApi.openFile(category, path, reveal));
 
   const folders = data?.folders ?? [];
-  // Video and Music usually sit side by side in one folder, which then heads the tree
-  const parents = new Set(folders.map((f) => split(f.path)[0]));
+  // Video and Music usually sit side by side in one folder, which then heads the list
+  const parents = new Set(folders.map((f) => splitPath(f.path)[0]));
   const parent = parents.size === 1 ? [...parents][0] : null;
 
   return (
@@ -51,116 +69,146 @@ export function FilesPanel({ saved, onError }: FilesPanelProps) {
           <Loader2 size={15} className="animate-spin" /> Looking through your folders…
         </div>
       ) : (
-        <div className="pp-scroll -mr-2 min-h-0 flex-1 overflow-y-auto pr-2">
+        <div className="pp-scroll -mr-2 min-h-0 flex-1 space-y-7 overflow-y-auto pb-2 pr-2">
           {parent && (
-            <div className="mb-1 flex items-center gap-2.5 px-1" title={parent}>
-              <FolderOpen size={20} strokeWidth={2.5} className="shrink-0 text-[var(--yellow)]" />
-              <span className="truncate text-[15px] font-black">{split(parent)[1] || parent}</span>
+            <div className="flex items-center gap-2 text-[13px] font-semibold text-[var(--muted)]" title={parent}>
+              <FolderOpen size={16} strokeWidth={2.5} className="shrink-0 text-[var(--yellow)]" />
+              <span className="min-w-0 truncate font-extrabold text-[var(--paper)]">{splitPath(parent)[1] || parent}</span>
+              <span className="ml-auto shrink-0 tabular-nums">{summary(folders.flatMap((f) => f.entries))}</span>
             </div>
           )}
-          <div className={parent ? "ml-[10px] border-l-2 border-white/10 pl-3" : ""}>
-            {folders.map((folder) => (
-              <Root key={folder.category} folder={folder} onOpen={open} onOpenFolder={openFolder} />
-            ))}
-          </div>
+          {folders.map((folder) => (
+            <DownloadFolderCard key={folder.category} folder={folder} onOpen={open} onOpenFolder={() => run(videoApi.openFolder(folder.category))} />
+          ))}
         </div>
       )}
     </div>
   );
 }
 
-type Open = (category: Category, path: string, reveal?: boolean) => void;
-
-function Root({ folder, onOpen, onOpenFolder }: { folder: DownloadFolder; onOpen: Open; onOpenFolder: (category: Category) => void }) {
+function DownloadFolderCard({ folder, onOpen, onOpenFolder }: { folder: DownloadFolder; onOpen: Open; onOpenFolder: () => void }) {
+  const name = splitPath(folder.path)[1] || folder.path;
+  const Icon = folder.category === "music" ? Music2 : Film;
   return (
-    <Branch
-      name={split(folder.path)[1] || folder.path}
-      entries={folder.entries}
-      open
-      onShow={() => onOpenFolder(folder.category)}
-      category={folder.category}
-      path=""
-      onOpen={onOpen}
-    />
-  );
-}
-
-/** A folder that folds, with everything in it */
-function Branch({
-  name,
-  entries,
-  open = false,
-  onShow,
-  category,
-  path,
-  onOpen,
-}: {
-  name: string;
-  entries: FileEntry[];
-  open?: boolean;
-  onShow: () => void;
-  category: Category;
-  path: string;
-  onOpen: Open;
-}) {
-  const count = filesIn(entries);
-  const size = entries.reduce((sum, e) => sum + sizeOf(e), 0);
-  return (
-    <details open={open} className="group/branch">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl px-1.5 hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-[var(--yellow)] [&::-webkit-details-marker]:hidden">
-        <ChevronRight size={15} strokeWidth={3} className="shrink-0 text-[var(--muted)] transition-transform [[open]>summary>&]:rotate-90" />
-        <Folder size={18} strokeWidth={2.5} className="shrink-0 fill-[var(--yellow)]/25 text-[var(--yellow)]" />
-        <span className="min-w-0 flex-1 truncate text-[14px] font-extrabold">{name}</span>
-        <span className="shrink-0 text-[12px] font-semibold tabular-nums text-[var(--muted)]">
-          {count ? `${count} file${count === 1 ? "" : "s"} · ${formatBytes(size)}` : "Empty"}
-        </span>
+    <details open className={`pp-folder is-${folder.category}`}>
+      <summary className="pp-folder-front focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[var(--yellow)] [&::-webkit-details-marker]:hidden">
+        <Icon size={19} strokeWidth={2.75} className="shrink-0" />
+        <span className="min-w-0 truncate text-[17px] font-black">{name}</span>
+        <ChevronDown size={16} strokeWidth={3.25} className="shrink-0 -rotate-90 transition-transform [[open]>summary>&]:rotate-0" />
+        <span className="ml-auto shrink-0 text-[12px] font-bold tabular-nums">{summary(folder.entries)}</span>
         <button
-          className="pp-btn is-icon"
-          title="Open this folder"
+          className="pp-btn is-icon shrink-0"
+          title={`Open ${folder.path}`}
           aria-label={`Open the ${name} folder`}
           onClick={(e) => {
             e.preventDefault();
-            onShow();
+            onOpenFolder();
           }}
         >
-          <FolderOpen size={15} strokeWidth={2.5} />
+          <FolderOpen size={15} strokeWidth={2.75} />
         </button>
       </summary>
-      <ul className="mb-2 ml-[13px] border-l-2 border-white/10 pl-3">
-        {entries.map((entry) => {
-          const at = path ? `${path}/${entry.name}` : entry.name;
-          return (
-            <li key={entry.name}>
-              {entry.dir ? (
-                <Branch name={entry.name} entries={entry.children ?? []} onShow={() => onOpen(category, at)} category={category} path={at} onOpen={onOpen} />
-              ) : (
-                <div className="flex min-h-12 items-center gap-2 rounded-xl px-1.5 hover:bg-white/5">
-                  <button
-                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 py-1.5 text-left focus-visible:outline-2 focus-visible:outline-[var(--yellow)]"
-                    title={`Play ${entry.name}`}
-                    onClick={() => onOpen(category, at)}
-                  >
-                    {category === "music" ? (
-                      <Music2 size={17} strokeWidth={2.5} className="shrink-0 text-[var(--pink)]" />
-                    ) : (
-                      <Film size={17} strokeWidth={2.5} className="shrink-0 text-[var(--teal)]" />
-                    )}
-                    <span className="min-w-0">
-                      <span className="line-clamp-2 text-[13px] font-bold leading-snug [overflow-wrap:anywhere]">{entry.name}</span>
-                      <span className="text-[11px] font-semibold tabular-nums text-[var(--muted)]">
-                        {formatBytes(entry.size)} · {day(entry.modified)}
-                      </span>
-                    </span>
-                  </button>
-                  <button className="pp-btn is-icon" title="Show in folder" aria-label={`Show ${entry.name} in its folder`} onClick={() => onOpen(category, at, true)}>
-                    <FolderOpen size={15} strokeWidth={2.5} />
-                  </button>
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+      {folder.entries.length ? (
+        <Entries entries={folder.entries} category={folder.category} path="" onOpen={onOpen} />
+      ) : (
+        <p className="px-4 py-5 text-center text-[13px] font-semibold text-[var(--muted)]">
+          {folder.category === "music" ? "Songs you grab land here." : "Videos you grab land here."}
+        </p>
+      )}
     </details>
+  );
+}
+
+function Entries({ entries, category, path, onOpen }: { entries: FileEntry[]; category: Category; path: string; onOpen: Open }) {
+  return (
+    <ul className="space-y-0.5 p-1.5">
+      {entries.map((entry) => {
+        const at = path ? `${path}/${entry.name}` : entry.name;
+        return (
+          <li key={entry.name}>
+            {entry.dir ? (
+              <Subfolder entry={entry} category={category} path={at} onOpen={onOpen} />
+            ) : (
+              <FileRow key={entry.modified} entry={entry} category={category} path={at} onOpen={onOpen} />
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+const ROW = "group/row flex items-center gap-2 rounded-[14px] pr-2 hover:bg-white/[0.07] focus-within:bg-white/[0.07]";
+const ROW_MAIN = "flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-[14px] p-1.5 text-left focus-visible:outline-2 focus-visible:outline-[var(--yellow)]";
+
+/** "Show in folder", there when the row is pointed at */
+function Reveal({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      className="pp-btn is-icon shrink-0 opacity-0 focus-visible:opacity-100 group-hover/row:opacity-100 [@media(hover:none)]:opacity-100"
+      title="Show in folder"
+      aria-label={label}
+      onClick={(e) => {
+        e.preventDefault();
+        onClick();
+      }}
+    >
+      <FolderOpen size={15} strokeWidth={2.5} />
+    </button>
+  );
+}
+
+function Subfolder({ entry, category, path, onOpen }: { entry: FileEntry; category: Category; path: string; onOpen: Open }) {
+  const children = entry.children ?? [];
+  return (
+    <details>
+      <summary className={`${ROW} cursor-pointer list-none focus-visible:outline-2 focus-visible:outline-[var(--yellow)] [&::-webkit-details-marker]:hidden`}>
+        <span className="flex min-w-0 flex-1 items-center gap-3 p-1.5">
+          <span className={`pp-file-art !bg-none !bg-[#0a0c0f] ${category === "music" ? "is-square" : ""}`}>
+            <Folder size={28} strokeWidth={2} className="fill-[var(--yellow)] text-[#8a6500]" />
+          </span>
+          <span className="min-w-0">
+            <span className="flex items-center gap-1.5">
+              <span className="truncate text-[14px] font-extrabold">{entry.name}</span>
+              <ChevronDown size={14} strokeWidth={3.25} className="shrink-0 -rotate-90 text-[var(--muted)] transition-transform [[open]>summary_&]:rotate-0" />
+            </span>
+            <span className="text-[12px] font-semibold tabular-nums text-[var(--muted)]">{summary(children)}</span>
+          </span>
+        </span>
+        <Reveal label={`Show the ${entry.name} folder`} onClick={() => onOpen(category, path, true)} />
+      </summary>
+      <div className="my-1 ml-3 rounded-[14px] bg-black/35">
+        <Entries entries={children} category={category} path={path} onOpen={onOpen} />
+      </div>
+    </details>
+  );
+}
+
+function FileRow({ entry, category, path, onOpen }: { entry: FileEntry; category: Category; path: string; onOpen: Open }) {
+  const [picture, setPicture] = useState(true);
+  const [title, type] = splitName(entry.name);
+  const music = category === "music";
+  return (
+    <div className={ROW}>
+      <button className={ROW_MAIN} title={`Play ${entry.name}`} onClick={() => onOpen(category, path)}>
+        <span className={`pp-file-art ${music ? "is-square" : ""}`}>
+          {music ? <Music2 size={22} strokeWidth={2.75} /> : <Film size={22} strokeWidth={2.5} />}
+          {picture && (
+            // eslint-disable-next-line @next/next/no-img-element -- served by the app itself
+            <img src={videoApi.thumbUrl(category, path, entry.modified)} alt="" loading="lazy" onError={() => setPicture(false)} />
+          )}
+          <span className="absolute inset-0 grid place-items-center bg-black/45 opacity-0 transition-opacity group-hover/row:opacity-100">
+            <Play size={22} className="fill-[var(--yellow)] text-[var(--yellow)]" />
+          </span>
+        </span>
+        <span className="min-w-0">
+          <span className="line-clamp-2 text-[14px] font-bold leading-snug [overflow-wrap:anywhere]">{title}</span>
+          <span className="mt-0.5 block text-[12px] font-semibold tabular-nums text-[var(--muted)]">
+            {[type, formatBytes(entry.size), day(entry.modified)].filter(Boolean).join(" · ")}
+          </span>
+        </span>
+      </button>
+      <Reveal label={`Show ${entry.name} in its folder`} onClick={() => onOpen(category, path, true)} />
+    </div>
   );
 }

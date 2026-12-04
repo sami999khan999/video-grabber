@@ -7,7 +7,7 @@ use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use axum::body::{Body, Bytes};
-use axum::extract::{FromRequest, Multipart, Path as UrlPath, Request, State};
+use axum::extract::{FromRequest, Multipart, Path as UrlPath, Query, Request, State};
 use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -18,7 +18,7 @@ use serde_json::{json, Map, Value};
 
 use crate::jobs::{Manager, NewJob, FINISHED};
 use crate::settings::Store;
-use crate::{config, cookies, files, info, tools, web, ytdlp};
+use crate::{config, cookies, files, info, thumbs, tools, web, ytdlp};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const FEATURES: [&str; 5] = ["direct", "reveal", "schedule", "folders", "catch"];
@@ -433,6 +433,27 @@ async fn files_get(State(st): State<AppState>) -> Response {
     }
 }
 
+#[derive(serde::Deserialize)]
+struct FileQuery {
+    category: String,
+    path: String,
+}
+
+/// A picture of a downloaded file
+async fn files_thumb(State(st): State<AppState>, Query(q): Query<FileQuery>) -> Response {
+    let root = std::path::PathBuf::from(st.settings.get().folders.get(&q.category));
+    let file = files::inside(&root, &q.path).filter(|p| p.is_file() && files::is_media(p));
+    let picture = match file {
+        Some(file) => thumbs::get(&file).await,
+        None => None,
+    };
+    match picture.and_then(|p| std::fs::read(p).ok()) {
+        // The address changes with the file, so it can be kept
+        Some(data) => ([(header::CONTENT_TYPE, "image/jpeg"), (header::CACHE_CONTROL, "private, max-age=604800")], data).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
 /// Play a downloaded file or open a subfolder; `reveal` selects it in the file manager instead
 async fn files_open(State(st): State<AppState>, data: Data) -> Response {
     let category = str_field(data.get("category")).unwrap_or_else(|| "video".into());
@@ -619,6 +640,7 @@ pub fn router(state: AppState) -> Router {
         .route("/folders/open/", post(open_folder))
         .route("/files/", get(files_get))
         .route("/files/open/", post(files_open))
+        .route("/files/thumb/", get(files_thumb))
         .route("/app/show/", post(app_show))
         .route("/pick-folder/", post(pick_folder))
         .route("/tools/", get(tools_get))

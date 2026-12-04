@@ -12,6 +12,7 @@ pub mod limits;
 pub mod politeness;
 pub mod proxy;
 pub mod schedule;
+mod thumbs;
 pub mod settings;
 pub mod tools;
 pub mod util;

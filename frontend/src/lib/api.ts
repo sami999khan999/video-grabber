@@ -274,6 +274,8 @@ export const videoApi = {
   openFolder: (category: Category) =>
     request<{ ok: boolean }>("/folders/open/", { method: "POST", body: JSON.stringify({ category }) }, "Couldn't open the folder."),
   files: () => request<{ folders: DownloadFolder[] }>("/files/", { method: "GET" }, "Couldn't read the download folders."),
+  thumbUrl: (category: Category, path: string, modified: number) =>
+    `${API_BASE}/files/thumb/?${new URLSearchParams({ category, path, v: String(modified) })}`,
   openFile: (category: Category, path: string, reveal = false) =>
     request<{ ok: boolean }>("/files/open/", { method: "POST", body: JSON.stringify({ category, path, reveal }) }, "Couldn't open it."),
   reveal: (id: string) => request<{ ok: boolean }>(`/jobs/${id}/reveal/`, { method: "POST" }, "Couldn't show the file."),
