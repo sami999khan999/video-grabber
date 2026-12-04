@@ -12,7 +12,7 @@ mkdir -p "$to"
 for plugin in \
   coreelements playback typefindfunctions app autodetect gio debug \
   audioconvert audioresample audiorate audiomixer audiofx volume interleave \
-  videoconvertscale videoconvert videoscale videorate videofilter opengl \
+  videoconvertscale videoconvert videoscale videorate videofilter deinterlace subenc opengl \
   pulseaudio alsa \
   isomp4 matroska avi flv mpegtsdemux mpegpsdemux asf ogg wavparse id3demux apetag icydemux subparse \
   audioparsers videoparsersbad \
