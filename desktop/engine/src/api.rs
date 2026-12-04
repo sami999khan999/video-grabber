@@ -505,6 +505,18 @@ async fn files_thumb(State(st): State<AppState>, Query(q): Query<FileQuery>) -> 
     }
 }
 
+/// A downloaded file for the page's own player, in the parts it asks for
+async fn files_media(State(st): State<AppState>, Query(q): Query<FileQuery>, req: Request) -> Response {
+    let root = std::path::PathBuf::from(st.settings.get().folders.get(&q.category));
+    let Some(file) = files::inside(&root, &q.path).filter(|p| p.is_file() && files::is_media(p)) else {
+        return err(StatusCode::NOT_FOUND, "That file isn't there any more.");
+    };
+    match tower_http::services::ServeFile::new(file).try_call(req).await {
+        Ok(res) => res.map(Body::new).into_response(),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
 /// Play a downloaded file or open a subfolder; `reveal` selects it in the file manager instead
 async fn files_open(State(st): State<AppState>, data: Data) -> Response {
     let category = str_field(data.get("category")).unwrap_or_else(|| "video".into());
@@ -693,6 +705,7 @@ pub fn router(state: AppState) -> Router {
         .route("/files/", get(files_get))
         .route("/files/open/", post(files_open))
         .route("/files/thumb/", get(files_thumb))
+        .route("/files/media/", get(files_media))
         .route("/files/change/", post(files_change))
         .route("/app/show/", post(app_show))
         .route("/pick-folder/", post(pick_folder))
