@@ -51,7 +51,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --verify-tag --title "Video Grabber desktop ${TAG#desktop-v}" --notes "$(cat <<'EOF'
+            gh release create "$TAG" --verify-tag --latest=false --title "Video Grabber desktop ${TAG#desktop-v}" --notes "$(cat <<'EOF'
           The Video Grabber desktop app: the same TV wall and API as the Docker server, running natively, with a tray icon, notifications, a download button on videos (with the browser extension), multi-connection downloads, a scheduler and a clipboard watch.
 
           **Windows:** `Video Grabber_*_x64-setup.exe` (no admin needed) or the `.msi`. The installers aren't code-signed yet, so SmartScreen may warn: More info → Run anyway.
