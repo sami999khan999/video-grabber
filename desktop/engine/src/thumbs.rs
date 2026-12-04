@@ -45,7 +45,7 @@ async fn frame(file: &Path) -> Option<Vec<u8>> {
         cmd.arg("-i").arg(file);
         cmd.args(["-map", "0:v:0", "-frames:v", "1", "-vf", "thumbnail=30,scale=320:-2", "-c:v", "mjpeg", "-q:v", "4", "-f", "image2pipe", "-"]);
         cmd.stdin(Stdio::null()).stderr(Stdio::null()).kill_on_drop(true);
-        util::hide_window(&mut cmd);
+        util::foreign(&mut cmd);
         let out = tokio::time::timeout(Duration::from_secs(20), cmd.output()).await.ok()?.ok()?;
         if !out.stdout.is_empty() {
             return Some(out.stdout);

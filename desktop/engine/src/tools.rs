@@ -105,7 +105,7 @@ pub fn ready() -> bool {
 async fn version_of(program: &Path, arg: &str) -> Option<String> {
     let mut cmd = tokio::process::Command::new(program);
     cmd.arg(arg).stdin(std::process::Stdio::null()).kill_on_drop(true);
-    util::hide_window(&mut cmd);
+    util::foreign(&mut cmd);
     let out = tokio::time::timeout(std::time::Duration::from_secs(20), cmd.output()).await.ok()?.ok()?;
     let text = String::from_utf8_lossy(&out.stdout);
     let line = text.lines().next()?.trim().to_string();
@@ -401,7 +401,7 @@ pub async fn update_ytdlp() -> Result<String, String> {
     }
     let mut cmd = tokio::process::Command::new(&target);
     cmd.arg("-U").stdin(std::process::Stdio::null()).kill_on_drop(true);
-    util::hide_window(&mut cmd);
+    util::foreign(&mut cmd);
     let out = tokio::time::timeout(std::time::Duration::from_secs(300), cmd.output())
         .await
         .map_err(|_| "The yt-dlp update took too long.".to_string())?

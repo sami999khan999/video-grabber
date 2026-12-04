@@ -20,7 +20,7 @@ use tokio_util::sync::CancellationToken;
 use crate::politeness::{self, Gate};
 use crate::proxy;
 use crate::settings::Store;
-use crate::util::{hide_window, now, write_atomic};
+use crate::util::{foreign, now, write_atomic};
 use crate::ytdlp::{self, clean_error, Login, NETWORK_ERROR};
 use crate::{config, direct, files, schedule, tools};
 
@@ -747,7 +747,13 @@ impl Manager {
         let placed = (|| -> Result<(PathBuf, Option<String>), String> {
             let filepath = match done.filepath.filter(|p| p.is_file()) {
                 Some(p) => p,
-                None => largest_file(&job.workdir, false).ok_or("Download finished but no file was produced.")?,
+                None => {
+                    // Picture and sound come as two files; without ffmpeg they stay that way
+                    if finished_files(&job.workdir, false).len() > 1 && job.mode != "direct" {
+                        return Err("The picture and the sound were downloaded, but couldn't be joined: FFmpeg isn't working on this computer. Install or update it, then try again.".into());
+                    }
+                    largest_file(&job.workdir, false).ok_or("Download finished but no file was produced.")?
+                }
             };
             let (stem, ext) = if job.mode == "direct" {
                 files::split_name(job.direct_name.as_deref().unwrap_or("download"))
@@ -1266,7 +1272,7 @@ async fn save_recording(job: &Job) -> Option<PathBuf> {
         let mut cmd = tokio::process::Command::new(&ffmpeg);
         cmd.args(["-v", "error", "-y", "-i"]).arg(&part).args(*args).arg(&out);
         cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).kill_on_drop(true);
-        hide_window(&mut cmd);
+        foreign(&mut cmd);
         if cmd.status().await.is_ok_and(|s| s.success()) && out.metadata().is_ok_and(|m| m.len() > 0) {
             return Some(out);
         }
@@ -1277,8 +1283,13 @@ async fn save_recording(job: &Job) -> Option<PathBuf> {
 
 /// The biggest file there; `unfinished` counts the ones still being written too
 fn largest_file(dir: &Path, unfinished: bool) -> Option<PathBuf> {
+    finished_files(dir, unfinished).into_iter().max_by_key(|p| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0))
+}
+
+fn finished_files(dir: &Path, unfinished: bool) -> Vec<PathBuf> {
     std::fs::read_dir(dir)
-        .ok()?
+        .into_iter()
+        .flatten()
         .flatten()
         .map(|e| e.path())
         .filter(|p| p.is_file())
@@ -1286,7 +1297,7 @@ fn largest_file(dir: &Path, unfinished: bool) -> Option<PathBuf> {
             let name = p.to_string_lossy();
             !((name.ends_with(".part") && !unfinished) || name.ends_with(".ytdl") || name.contains(".part-Frag") || name.ends_with(".vgpart.json"))
         })
-        .max_by_key(|p| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0))
+        .collect()
 }
 
 #[cfg(test)]

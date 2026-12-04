@@ -38,19 +38,89 @@ pub fn first_max_by<T, K: PartialOrd>(items: impl IntoIterator<Item = T>, key: i
     best.map(|(item, _)| item)
 }
 
-/// A process that must not open a console window on Windows.
-pub fn hide_window(cmd: &mut tokio::process::Command) {
-    #[cfg(windows)]
-    {
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+/// What an AppImage changes for its own programs, undone: the ones on this computer crash with the
+/// libraries it brings (ffmpeg did, and videos lost their sound). None: the variable goes.
+fn outside_env(vars: impl Iterator<Item = (String, String)>, appdir: &str) -> Vec<(String, Option<String>)> {
+    vars.filter_map(|(name, value)| {
+        if name == "GTK_THEME" {
+            return Some((name, None));
+        }
+        if !value.contains(appdir) {
+            return None;
+        }
+        let kept: Vec<&str> = value.split(':').filter(|part| !part.is_empty() && !part.starts_with(appdir)).collect();
+        Some((name, (!kept.is_empty()).then(|| kept.join(":"))))
+    })
+    .collect()
+}
+
+fn env_changes() -> Vec<(String, Option<String>)> {
+    match std::env::var("APPDIR") {
+        Ok(dir) if cfg!(target_os = "linux") && dir.len() > 1 => {
+            outside_env(std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))), &dir)
+        }
+        _ => vec![],
     }
-    #[cfg(not(windows))]
-    let _ = cmd;
+}
+
+/// For every program that isn't part of the app: no console window on Windows, and on Linux the
+/// environment it would have without the app.
+pub fn foreign(cmd: &mut tokio::process::Command) {
+    for (name, value) in env_changes() {
+        match value {
+            Some(value) => cmd.env(name, value),
+            None => cmd.env_remove(name),
+        };
+    }
+    #[cfg(windows)]
+    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+}
+
+/// Open a file, folder or address in the program this computer uses for it
+pub fn open(target: impl AsRef<std::ffi::OsStr>) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        let mut cmd = std::process::Command::new("xdg-open");
+        for (name, value) in env_changes() {
+            match value {
+                Some(value) => cmd.env(name, value),
+                None => cmd.env_remove(name),
+            };
+        }
+        cmd.arg(target.as_ref()).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+        if let Ok(mut child) = cmd.spawn() {
+            // It can stay as long as the program it opened: only a quick end says how it went
+            for _ in 0..15 {
+                if let Ok(Some(status)) = child.try_wait() {
+                    return if status.success() { Ok(()) } else { Err("there's no program for it".into()) };
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            std::thread::spawn(move || child.wait());
+            return Ok(());
+        }
+    }
+    opener::open(target).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn programs_outside_the_appimage_get_their_own_environment() {
+        let vars = [
+            ("LD_LIBRARY_PATH", "/tmp/.mount_a/usr/lib/:/tmp/.mount_a/lib/:"),
+            ("PATH", "/tmp/.mount_a/usr/bin/:/usr/bin:/bin"),
+            ("PYTHONHOME", "/tmp/.mount_a/usr/"),
+            ("HOME", "/home/me"),
+        ];
+        let changes = outside_env(vars.iter().map(|(k, v)| (k.to_string(), v.to_string())), "/tmp/.mount_a");
+        assert_eq!(
+            changes,
+            [("LD_LIBRARY_PATH".into(), None), ("PATH".into(), Some("/usr/bin:/bin".into())), ("PYTHONHOME".to_string(), None)]
+        );
+    }
 
     #[test]
     fn first_max_keeps_the_first_on_ties() {

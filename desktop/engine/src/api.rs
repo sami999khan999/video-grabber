@@ -18,7 +18,7 @@ use serde_json::{json, Map, Value};
 
 use crate::jobs::{Manager, NewJob, FINISHED};
 use crate::settings::Store;
-use crate::{config, cookies, files, info, organize, thumbs, tools, web, ytdlp};
+use crate::{config, cookies, files, info, organize, thumbs, tools, util, web, ytdlp};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const FEATURES: [&str; 5] = ["direct", "reveal", "schedule", "folders", "catch"];
@@ -42,7 +42,7 @@ impl Hooks for BrowserHooks {
         if let Some(url) = url {
             page.push_str(&format!("?url={}", percent_encoding::utf8_percent_encode(&url, percent_encoding::NON_ALPHANUMERIC)));
         }
-        let _ = opener::open(page);
+        let _ = util::open(page);
     }
 }
 
@@ -405,7 +405,7 @@ async fn job_reveal(State(st): State<AppState>, UrlPath(id): UrlPath<String>) ->
     let target = job.filepath.filter(|p| p.exists()).or_else(|| Some(job.workdir.clone()).filter(|p| p.exists()));
     let target = target.unwrap_or_else(|| std::path::PathBuf::from(st.settings.get().folders.get(&job.category)));
     let _ = std::fs::create_dir_all(if target.is_dir() { &target } else { target.parent().unwrap_or(&target) });
-    let result = tokio::task::spawn_blocking(move || if target.is_file() { opener::reveal(&target) } else { opener::open(&target) }).await;
+    let result = tokio::task::spawn_blocking(move || if target.is_file() { opener::reveal(&target).map_err(|e| e.to_string()) } else { util::open(&target) }).await;
     match result {
         Ok(Ok(())) => Json(json!({"ok": true})).into_response(),
         Ok(Err(e)) => err(StatusCode::INTERNAL_SERVER_ERROR, format!("Couldn't open the folder: {e}")),
@@ -418,7 +418,7 @@ async fn open_folder(State(st): State<AppState>, data: Data) -> Response {
     let category = str_field(data.get("category")).unwrap_or_else(|| "video".into());
     let dir = std::path::PathBuf::from(st.settings.get().folders.get(&category));
     let _ = std::fs::create_dir_all(&dir);
-    match tokio::task::spawn_blocking(move || opener::open(dir)).await {
+    match tokio::task::spawn_blocking(move || util::open(dir)).await {
         Ok(Ok(())) => Json(json!({"ok": true})).into_response(),
         _ => err(StatusCode::INTERNAL_SERVER_ERROR, "Couldn't open the folder."),
     }
@@ -529,7 +529,7 @@ async fn files_open(State(st): State<AppState>, data: Data) -> Response {
     };
     // Only folders and media are opened: anything else could be a program
     let reveal = data.get("reveal") == Some(&Value::Bool(true)) || !(target.is_dir() || files::is_media(&target));
-    match tokio::task::spawn_blocking(move || if reveal { opener::reveal(target) } else { opener::open(target) }).await {
+    match tokio::task::spawn_blocking(move || if reveal { opener::reveal(target).map_err(|e| e.to_string()) } else { util::open(target) }).await {
         Ok(Ok(())) => Json(json!({"ok": true})).into_response(),
         _ => err(StatusCode::INTERNAL_SERVER_ERROR, "Couldn't open it."),
     }

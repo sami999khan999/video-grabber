@@ -125,7 +125,7 @@ async fn power_action(action: &str) {
     };
     let mut cmd = tokio::process::Command::new(program);
     cmd.args(args);
-    crate::util::hide_window(&mut cmd);
+    crate::util::foreign(&mut cmd);
     if let Err(e) = cmd.status().await {
         tracing::warn!("Couldn't {action}: {e}");
     }

@@ -212,7 +212,7 @@ pub fn command(program: &str, args: &[String], unpacked: &Unpacked) -> tokio::pr
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
-    util::hide_window(&mut cmd);
+    util::foreign(&mut cmd);
     cmd
 }
 
