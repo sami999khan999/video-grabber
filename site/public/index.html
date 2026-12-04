@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@1,900&family=Rubik:wght@500;600;700;800;900&family=VT323&display=swap">
-  <link rel="stylesheet" href="/styles.css?v=4">
+  <link rel="stylesheet" href="/styles.css?v=5">
   <script>document.documentElement.classList.add("js")</script>
 </head>
 <body>
@@ -309,7 +309,24 @@
     </div>
   </footer>
 
-  <script src="/app.js?v=4" defer></script>
+  <!-- Asked once, before the first download; app.js opens it -->
+  <dialog class="ask" id="ask" aria-labelledby="ask-title">
+    <form method="dialog">
+      <h2 class="gold" id="ask-title">Before you go</h2>
+      <p>Want to hear about new versions? Leave your email, or just download.</p>
+      <label for="ask-email">Email (optional)</label>
+      <input id="ask-email" name="email" type="email" maxlength="254" autocomplete="email" placeholder="you@example.com">
+      <div class="row">
+        <button class="btn is-yellow" type="submit" value="send">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Download
+        </button>
+        <button class="btn" type="submit" value="skip" formnovalidate>No thanks, just download</button>
+      </div>
+      <small>Only used for Video Grabber news.</small>
+    </form>
+  </dialog>
+
+  <script src="/app.js?v=5" defer></script>
   <script src="/wall.js?v=4" defer></script>
 </body>
 </html>

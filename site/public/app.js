@@ -105,6 +105,42 @@
     })
     .catch(() => {});
 
+  // --- the email question, once, before the first download ---
+  const ask = $("ask");
+  const ASKED = "vg-asked";
+  const asked = () => {
+    try {
+      return localStorage.getItem(ASKED);
+    } catch {
+      return null; // storage turned off
+    }
+  };
+  let wanted = null;
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest?.('a[href^="/download/"]');
+    if (!a || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || !ask.showModal || asked()) return;
+    e.preventDefault();
+    wanted = a.getAttribute("href");
+    ask.returnValue = "";
+    ask.showModal();
+  });
+  // A click beside it closes it, like Esc: nothing is downloaded
+  ask.addEventListener("click", (e) => e.target === ask && ask.close(""));
+  ask.addEventListener("close", () => {
+    if (!ask.returnValue || !wanted) return;
+    try {
+      localStorage.setItem(ASKED, "1");
+    } catch {
+      // asked again next time
+    }
+    const email = $("ask-email").value.trim();
+    if (ask.returnValue === "send" && email) {
+      // The download doesn't wait for it
+      fetch("/api/email", { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ email, what: wanted.split("/").pop() }) }).catch(() => {});
+    }
+    location.href = wanted;
+  });
+
   // --- copy ---
   document.querySelectorAll("[data-copy]").forEach((button) => {
     button.addEventListener("click", async () => {

@@ -469,6 +469,24 @@ h2.gold { margin-bottom: 36px; width: fit-content; }
 .ttx-foot a:hover { background: #fff; color: #000 !important; }
 .ttx-foot .r { color: #ff3030; } .ttx-foot .g { color: #00ff00; } .ttx-foot .y { color: var(--yellow); } .ttx-foot .c { color: #00ffff; }
 
+/* --- the question before a download --- */
+.ask {
+  width: min(480px, 100% - 32px); max-height: calc(100dvh - 32px); padding: 0; border-radius: var(--r-lg); overflow: auto;
+  border: 3px solid var(--ink); background: linear-gradient(180deg, #1d2128, #0d0f13); color: var(--paper); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .1), var(--shadow);
+}
+.ask::backdrop { background: rgba(3, 13, 17, .75); backdrop-filter: blur(4px); }
+.ask[open] { animation: ask .18s ease-out; }
+@keyframes ask { from { opacity: 0; transform: translateY(12px) scale(.98); } }
+.ask::before { content: ""; display: block; height: 10px; border-bottom: var(--line); background: repeating-linear-gradient(-45deg, var(--yellow) 0 12px, var(--ink) 12px 24px); }
+.ask form { display: grid; gap: 14px; padding: 24px; }
+.ask h2.gold { margin-bottom: 0; font-size: 34px; }
+.ask p { color: var(--soft); }
+.ask label { margin-bottom: -8px; font-size: 14px; font-weight: 700; }
+.ask input { width: 100%; height: var(--control); padding: 0 18px; border-radius: var(--r-md); border: 2px solid rgba(255, 255, 255, .18); background: #07090c; color: var(--paper); font: 500 16px/1 var(--ui); }
+.ask input::placeholder { color: var(--muted); }
+.ask .row .btn { flex: 1 1 100%; }
+.ask small { color: var(--muted); font-size: 13px; }
+
 /* --- the end --- */
 .off { margin: var(--section) 0 0 var(--rail); border-top: var(--line); background: #030d11; }
 .bars-strip { display: flex; height: 14px; }
