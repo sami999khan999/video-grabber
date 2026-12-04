@@ -23,7 +23,7 @@ interface BottomBarProps {
 export function BottomBar({ url, onUrl, onTune, tuning, grabCount, grabLabel, onGrab, grabbing, activeCount, onDetails, startAt, onStartAt }: BottomBarProps) {
   return (
     <div className="relative z-20 border-t-[2.5px] border-[var(--ink)] bg-[var(--ink)]/90 px-3 py-3 backdrop-blur sm:px-5">
-      <div className="mx-auto flex max-w-[1600px] flex-col gap-3 lg:flex-row lg:items-center">
+      <div className="mx-auto flex max-w-[1600px] flex-col gap-3 min-[700px]:flex-row min-[700px]:items-center">
         <form
           className="flex min-w-0 flex-1 gap-2"
           onSubmit={(e) => {
@@ -54,11 +54,11 @@ export function BottomBar({ url, onUrl, onTune, tuning, grabCount, grabLabel, on
 
         <div className="flex gap-2">
           {onStartAt && <StartAtMenu value={startAt ?? ""} onChange={onStartAt} />}
-          <button className="pp-btn flex-1 lg:flex-none" onClick={onDetails}>
+          <button className="pp-btn flex-1 min-[700px]:max-lg:hidden lg:flex-none" onClick={onDetails}>
             <ListVideo size={16} strokeWidth={2.75} /> On air
             <span className="pp-count">{activeCount}</span>
           </button>
-          <button className="pp-btn is-yellow flex-[2] lg:flex-none lg:min-w-[220px]" onClick={onGrab} disabled={grabbing || grabCount === 0}>
+          <button className="pp-btn is-yellow flex-[2] min-[700px]:flex-none lg:min-w-[220px]" onClick={onGrab} disabled={grabbing || grabCount === 0}>
             {grabbing ? <Loader2 size={16} className="animate-spin" /> : <Zap size={16} strokeWidth={3} />}
             {grabLabel}
             <span className="pp-count">x{grabCount}</span>

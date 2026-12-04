@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { BottomBar } from "@/components/wall/BottomBar";
 import { CookiesPanel } from "@/components/wall/CookiesPanel";
 import { FilesPanel } from "@/components/wall/FilesPanel";
 import { JobsPanel } from "@/components/wall/JobsPanel";
+import { onShelf, Player, PlaylistPanel, Shelf, trackKey, tracksOf } from "@/components/wall/Player";
 import { SideRail, View } from "@/components/wall/SideRail";
 import { TopBar } from "@/components/wall/TopBar";
 import { SettingsPanel } from "@/components/wall/SettingsPanel";
@@ -80,6 +81,26 @@ export default function Home() {
     () => serverJobs.filter((j) => !removing.has(j.id)).sort((a, b) => b.created_at - a.created_at),
     [serverJobs, removing],
   );
+
+  // The desktop app's player. What's on stays on while the list changes around it.
+  const [playKey, setPlayKey] = useState<string | null>(null);
+  const [picks, setPicks] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const pick = (key: string) => {
+    setPlayKey(key);
+    setPicks((n) => n + 1);
+  };
+  const [shelf, setShelf] = useState<Shelf>("all");
+  const saved = jobs.filter((j) => j.status === "done").length;
+  const library = useQuery({
+    queryKey: ["files", saved],
+    queryFn: videoApi.files,
+    enabled: desktop && (view === "play" || !!playKey),
+    placeholderData: (previous) => previous,
+  });
+  const tracks = useMemo(() => library.data && tracksOf(library.data.folders), [library.data]);
+  const nowOn = tracks?.find((t) => t.key === playKey);
+  const changePlaying = useCallback((on: boolean) => setPlaying(on), []);
 
   const tune = useMutation({
     mutationFn: (link: string) => videoApi.fetchInfo(link),
@@ -199,7 +220,6 @@ export default function Home() {
 
   // The last update can come while nothing downloads any more
   const speed = jobs.some((j) => j.status === "downloading") ? serverSpeed : 0;
-  const saved = jobs.filter((j) => j.status === "done").length;
   const failed = jobs.filter((j) => j.status === "error").length;
   const tuneError = view === "tune" ? tune.error?.message : undefined;
 
@@ -211,7 +231,7 @@ export default function Home() {
   };
 
   return (
-    <div className="relative flex min-h-dvh flex-col lg:h-dvh">
+    <div className="pp-app">
       <div className="pp-stage" />
       <div className="pp-watermark" aria-hidden>ON AIR</div>
 
@@ -227,18 +247,11 @@ export default function Home() {
         onAuth={() => setView("auth")}
       />
 
-      <main className="relative z-10 mx-auto grid w-full max-w-[1600px] flex-1 gap-6 px-3 py-5 sm:px-5 lg:min-h-0 lg:grid-cols-[80px_minmax(0,1.35fr)_minmax(360px,1fr)] lg:gap-8 lg:py-6">
-        <div className="order-2 overflow-x-auto pb-4 lg:order-none lg:overflow-visible lg:pb-0 lg:pt-4">
-          <SideRail
-            view={view}
-            onView={setView}
-            counts={{ queue: active.length + failed, saved }}
-            settings={desktop}
-          />
-        </div>
+      <main className="pp-main">
+        <SideRail view={view} onView={setView} counts={{ queue: active.length + failed, saved }} desktop={desktop} playing={playing} />
 
-        <section className="order-1 flex min-h-0 items-center lg:order-none" aria-label="TV wall">
-          <div className="w-full">
+        <section className="pp-show" aria-label={view === "play" ? "Player" : "TV wall"}>
+          {view !== "play" && (
             <TvWall
               jobs={jobs}
               image={source?.thumbnail}
@@ -250,12 +263,23 @@ export default function Home() {
               onPickJob={(job) => setView(job.status === "done" ? "saved" : "queue")}
               onOpen={setView}
             />
-          </div>
+          )}
+          {desktop && (
+            <Player
+              track={nowOn}
+              picks={picks}
+              list={onShelf(tracks ?? [], shelf)}
+              onTrack={(t) => setPlayKey(t.key)}
+              onPlaying={changePlaying}
+              hidden={view !== "play"}
+              onError={setActionError}
+            />
+          )}
         </section>
 
-        <aside className="pp-card order-3 flex min-h-[420px] flex-col overflow-hidden lg:order-none lg:min-h-0">
+        <aside className="pp-card pp-panel">
           <div className="pp-stripes h-2 shrink-0 border-b-[2.5px] border-[var(--ink)]" />
-          <div className="flex min-h-0 flex-1 flex-col p-5 sm:p-6">
+          <div className="flex min-h-0 flex-1 flex-col p-4 xl:p-6">
             {(tuneError || actionError) && view !== "auth" && (
               <div role="alert" className="mb-4 rounded-xl border-2 border-[var(--red)]/60 bg-[var(--red)]/10 px-3 py-2 text-[13px] font-semibold text-[#ffc2c2] [overflow-wrap:anywhere]">
                 {tuneError || actionError}
@@ -288,7 +312,28 @@ export default function Home() {
                 loadingMore={loadMore.isPending}
               />
             )}
-            {view === "saved" && desktop && <FilesPanel saved={saved} onError={setActionError} />}
+            {view === "saved" && desktop && (
+              <FilesPanel
+                saved={saved}
+                onError={setActionError}
+                onPlay={(place) => {
+                  pick(trackKey(place));
+                  setShelf("all");
+                  setView("play");
+                }}
+              />
+            )}
+            {view === "play" && desktop && (
+              <PlaylistPanel
+                tracks={tracks}
+                error={library.error?.message}
+                shelf={shelf}
+                onShelf={setShelf}
+                current={playKey}
+                playing={playing}
+                onPick={(t) => pick(t.key)}
+              />
+            )}
             {(view === "queue" || (view === "saved" && !desktop)) && (
               <JobsPanel
                 mode={view}

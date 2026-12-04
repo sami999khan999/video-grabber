@@ -28,15 +28,15 @@ export function TopBar({ connected, receiving, saved, speed, speedLimit, onSpeed
         >
           <Radio size={18} strokeWidth={2.75} />
         </button>
-        <span className="pp-pill !pl-2">
-          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/10">
+        <span className="pp-pill min-w-0 sm:!pl-2">
+          <span className="hidden h-6 w-6 items-center justify-center rounded-full bg-white/10 sm:flex">
             <Home size={13} strokeWidth={2.75} />
           </span>
           <span className="truncate text-[15px] font-black italic tracking-tight">Video Grabber</span>
         </span>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-2">
         <span className="pp-pill hidden md:inline-flex" title="Downloading now">
           <Tv size={15} className="text-[var(--yellow)]" strokeWidth={2.75} />
           <span className="tabular-nums">{receiving.toString().padStart(2, "0")}</span>

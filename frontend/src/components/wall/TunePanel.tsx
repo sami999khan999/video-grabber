@@ -54,7 +54,7 @@ function Idle() {
     ["3", "Grab. Every download gets its own TV on the wall, with live progress."],
   ];
   return (
-    <div className="flex flex-col gap-6">
+    <div className="pp-scroll flex min-h-0 flex-col gap-6 overflow-y-auto pt-1">
       <Heading kicker="Now open" title="Video Grabber" />
       <p className="max-w-md text-[15px] font-medium leading-relaxed text-[#c9d2dc]">
         A wall of TVs for yt-dlp. YouTube and the other supported sites, several downloads at a

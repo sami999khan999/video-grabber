@@ -295,6 +295,7 @@ export const videoApi = {
     request<{ ok: boolean; name: string | null }>("/files/change/", { method: "POST", body: JSON.stringify(change) }, "Couldn't change the files."),
   thumbUrl: (category: Category, path: string, modified: number) =>
     `${API_BASE}/files/thumb/?${new URLSearchParams({ category, path, v: String(modified) })}`,
+  mediaUrl: (category: Category, path: string) => `${API_BASE}/files/media/?${new URLSearchParams({ category, path })}`,
   openFile: (category: Category, path: string, reveal = false) =>
     request<{ ok: boolean }>("/files/open/", { method: "POST", body: JSON.stringify({ category, path, reveal }) }, "Couldn't open it."),
   reveal: (id: string) => request<{ ok: boolean }>(`/jobs/${id}/reveal/`, { method: "POST" }, "Couldn't show the file."),
