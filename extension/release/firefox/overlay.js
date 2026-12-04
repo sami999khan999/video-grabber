@@ -10,6 +10,8 @@
   const MIN_HEIGHT = 120;
   const FADE_AFTER = 2500;
   const INSET = 10;
+  // Room for the buttons YouTube puts in the right corner of thumbnails and previews
+  const CORNER = 56;
   const PRESETS = [
     { format_id: "best", label: "Best", note: "Highest quality" },
     { format_id: "1080p", label: "1080p", note: "Full HD" },
@@ -19,7 +21,7 @@
   const KIND = { hls: "HLS stream", dash: "DASH stream", file: "Video file" };
 
   let enabled = false;
-  let video = null; // the player the button sits on
+  let video = null; // the player, or the thumbnail image, the button sits on
   let host = null;
   let parts = null;
   let fadeTimer = 0;
@@ -92,7 +94,6 @@
       position: fixed; z-index: 2147483647; display: flex; flex-direction: column; align-items: flex-end; gap: 10px;
       font: 600 13px/1.35 "VG Rubik", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--paper);
       transition: opacity .2s ease; }
-    .wrap.left { align-items: flex-start; }
     .wrap.faded { opacity: 0; }
     .wrap.faded .dl { pointer-events: none; }
     button { font: inherit; color: inherit; cursor: pointer; }
@@ -242,7 +243,9 @@
     wrap.addEventListener("click", (e) => e.preventDefault());
   }
 
-  /** The link around a hover preview (a thumbnail that plays), which says what video it is */
+  const YOUTUBE_VIDEO = /youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/)([\w-]+)/;
+
+  /** The link around a thumbnail or the preview playing on it, which says what video it is */
   function previewLink(v) {
     const link = v?.closest("a[href]");
     if (!link || !/^https?:/.test(link.href)) return null;
@@ -272,8 +275,6 @@
     parent.append(host);
     // The top layer, so the preview's edges don't clip the menu
     if (preview) host.showPopover();
-    // Previews keep their own controls (YouTube's mute) in the right corner
-    parts.wrap.classList.toggle("left", preview);
   }
 
   function unmount() {
@@ -290,9 +291,23 @@
     return r.width >= MIN_WIDTH && r.height >= MIN_HEIGHT;
   };
 
+  const videoId = (node) => YOUTUBE_VIDEO.exec(previewLink(node)?.href)?.[1];
+
+  /** The YouTube thumbnail at a point: its image, inside the link to the video */
+  function thumbnailAt(x, y) {
+    if (!/(^|\.)youtube\.com$/.test(location.hostname)) return null;
+    for (const node of document.elementsFromPoint(x, y)) {
+      const link = node.closest("a[href]");
+      const image = link && YOUTUBE_VIDEO.test(link.href) && [...link.querySelectorAll("img")].find(bigEnough);
+      if (image && previewLink(image)) return image;
+    }
+    return null;
+  }
+
   function follow(v) {
-    if (!enabled || !(v instanceof HTMLVideoElement) || !bigEnough(v)) return;
-    if (video !== v) closeMenu();
+    if (!enabled || !(v instanceof HTMLVideoElement || v instanceof HTMLImageElement) || !bigEnough(v)) return;
+    // A thumbnail that starts playing is still the same video: its menu stays open
+    if (video !== v && !(video && videoId(v) && videoId(v) === videoId(video))) closeMenu();
     video = v;
     mount();
     wake();
@@ -313,10 +328,8 @@
       // Clamp to the window: a player taller or wider than the view keeps the button in sight
       const top = Math.max(INSET, Math.min(r.top + INSET, innerHeight - 48));
       const right = Math.max(INSET, innerWidth - Math.min(r.right, innerWidth) + INSET);
-      const left = parts.wrap.classList.contains("left");
       parts.wrap.style.top = `${top}px`;
-      parts.wrap.style.right = left ? "auto" : `${right}px`;
-      parts.wrap.style.left = left ? `${Math.max(INSET, r.left + INSET)}px` : "auto";
+      parts.wrap.style.right = `${right + (host.hasAttribute("popover") ? CORNER - INSET : 0)}px`;
     }
     frame = requestAnimationFrame(place);
   }
@@ -537,22 +550,39 @@
     document.addEventListener(type, (e) => follow(e.target), true);
   }
 
-  // Moving over a playing video brings the button back (or moves it there)
-  let lastMove = 0;
+  /** The pointer rests or moves at a point: the video or thumbnail there gets the button */
+  function pointAt(x, y) {
+    if (!enabled) return;
+    const inside = (v) => {
+      const r = v.getBoundingClientRect();
+      return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    };
+    const onThumbnail = video instanceof HTMLImageElement;
+    if (video && !onThumbnail && inside(video)) return wake();
+    const other = [...document.getElementsByTagName("video")].find((v) => (!v.paused || v.played.length) && bigEnough(v) && inside(v));
+    if (other) return follow(other);
+    if (menuOpen) return;
+    const thumbnail = thumbnailAt(x, y);
+    if (thumbnail) follow(thumbnail);
+    else if (onThumbnail) unmount();
+  }
+
+  // Ten looks a second are enough; the last position always gets one
+  let moved = null;
   document.addEventListener(
     "mousemove",
     (e) => {
-      if (!enabled || e.timeStamp - lastMove < 100) return;
-      lastMove = e.timeStamp;
+      if (!enabled) return;
+      const waiting = moved;
       // Over the button itself: it's already up
-      if (host && e.composedPath().includes(host)) return wake();
-      const inside = (v) => {
-        const r = v.getBoundingClientRect();
-        return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-      };
-      if (video && inside(video)) return wake();
-      const other = [...document.getElementsByTagName("video")].find((v) => !v.paused && bigEnough(v) && inside(v));
-      if (other) follow(other);
+      moved = { x: e.clientX, y: e.clientY, onButton: !!host && e.composedPath().includes(host) };
+      if (waiting) return;
+      setTimeout(() => {
+        const { x, y, onButton } = moved;
+        moved = null;
+        if (onButton) wake();
+        else pointAt(x, y);
+      }, 100);
     },
     { passive: true, capture: true },
   );
