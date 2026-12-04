@@ -1,15 +1,20 @@
-// Video Grabber's website: the landing page (static files in public/) plus three dynamic routes.
+// Video Grabber's website: the landing page (static files in public/) plus a few dynamic routes.
 //
 //   /api/latest                 the newest desktop release: version, notes, date and download links
 //   /download/<what>            a redirect to that file on GitHub (windows, windows-msi, linux,
 //                               linux-deb, chrome, firefox); "auto" picks by the visitor's system
 //   /updates/latest.json        the desktop app's update feed (installed apps ask it twice a day)
 //
+//   /api/email                  the email someone may leave before a download
+//   /stats                      download counts and emails, for the owner (stats.js)
+//
 // GitHub stores "Video Grabber_1.0.0_…" as "Video.Grabber_1.0.0_…" (spaces become dots).
 // Everything comes from the release workflow's "desktop-updates" feed on GitHub, read live and
 // cached for a few minutes, so a new desktop-v* release shows up here without redeploying.
 // Set the UPDATES_PAUSED variable to "1" to stop offering an update to installed apps (the
 // download buttons keep working).
+
+import { countDownload, saveEmail, stats } from "./stats.js";
 
 const CACHE_SECONDS = 300;
 
@@ -102,8 +107,12 @@ export default {
       if (what === "auto") what = systemOf(request) || "";
       const target = downloads(env, feed)[what];
       if (!target) return Response.redirect(`${url.origin}/#download`, 302);
+      ctx.waitUntil(countDownload(request, env, what, versionOf(feed)));
       return new Response(null, { status: 302, headers: { location: target, "cache-control": "no-store" } });
     }
+
+    if (path === "/api/email") return saveEmail(request, env);
+    if (path === "/stats" || path.startsWith("/stats/")) return stats(request, env, path);
 
     if (path === "/updates/latest.json") {
       // 204 = "no update" to the app's updater
