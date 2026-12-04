@@ -105,6 +105,7 @@ export function Player({ track, picks, list, onTrack, onPlaying, hidden, onError
   const [idle, setIdle] = useState(false);
   const idleTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const played = useRef<string[]>([]);
+  const keptAt = useRef(-1);
 
   const key = track?.key;
   const src = track && videoApi.mediaUrl(track.category, track.path);
@@ -304,7 +305,10 @@ export function Player({ track, picks, list, onTrack, onPlaying, hidden, onError
                 playsInline
                 className={music || !track || broken ? "is-off" : ""}
                 onPlay={() => setPlaying(true)}
-                onPause={() => setPlaying(false)}
+                onPause={(e) => {
+                  setPlaying(false);
+                  setTime(e.currentTarget.currentTime);
+                }}
                 onWaiting={() => setWaiting(true)}
                 onPlaying={() => {
                   setWaiting(false);
@@ -326,8 +330,14 @@ export function Player({ track, picks, list, onTrack, onPlaying, hidden, onError
                 onTimeUpdate={(e) => {
                   const el = e.currentTarget;
                   // Every few seconds is often enough for where a long video was left
-                  if (!music && key && el.duration > 300 && Math.floor(el.currentTime / 5) !== Math.floor(time / 5)) keepPlace(key, el.currentTime);
-                  setTime(el.currentTime);
+                  const five = Math.floor(el.currentTime / 5);
+                  if (!music && key && el.duration > 300 && five !== keptAt.current) {
+                    keptAt.current = five;
+                    keepPlace(key, el.currentTime);
+                  }
+                  // Drawing the clock costs the film a frame in WebKitGTK: once a second, and only where it's seen
+                  if (hidden || (full && idle)) return;
+                  setTime((shown) => (Math.floor(shown) === Math.floor(el.currentTime) ? shown : el.currentTime));
                 }}
                 onVolumeChange={(e) => {
                   setVolume(e.currentTarget.volume);
