@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
-import { Playfair_Display, Rubik } from "next/font/google";
+// Bundled fonts: builds don't depend on reaching Google Fonts
+import "@fontsource-variable/rubik";
+import "@fontsource-variable/playfair-display/wght-italic.css";
 import "./globals.css";
 import "./wall.css";
 
 import Providers from "@/components/Providers";
-
-const ui = Rubik({ subsets: ["latin"], variable: "--font-ui", weight: ["500", "600", "700", "800", "900"] });
-const title = Playfair_Display({ subsets: ["latin"], variable: "--font-title", weight: ["900"], style: ["italic"] });
 
 export const metadata: Metadata = {
   title: "Video Grabber",
@@ -20,7 +19,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${ui.variable} ${title.variable}`}>
+    <html lang="en">
       <body className="pp-ui antialiased">
         <Providers>{children}</Providers>
       </body>

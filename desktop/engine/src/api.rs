@@ -7,7 +7,7 @@ use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use axum::body::{Body, Bytes};
-use axum::extract::{FromRequest, Multipart, Path as UrlPath, Request, State};
+use axum::extract::{FromRequest, Multipart, Path as UrlPath, Query, Request, State};
 use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -18,7 +18,7 @@ use serde_json::{json, Map, Value};
 
 use crate::jobs::{Manager, NewJob, FINISHED};
 use crate::settings::Store;
-use crate::{config, cookies, files, info, tools, web, ytdlp};
+use crate::{config, cookies, files, info, organize, thumbs, tools, web, ytdlp};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const FEATURES: [&str; 5] = ["direct", "reveal", "schedule", "folders", "catch"];
@@ -292,6 +292,10 @@ async fn job_pause(State(st): State<AppState>, UrlPath(id): UrlPath<String>) -> 
     job_or_404(st.manager.pause(&id))
 }
 
+async fn job_stop(State(st): State<AppState>, UrlPath(id): UrlPath<String>) -> Response {
+    job_or_404(st.manager.stop_recording(&id))
+}
+
 async fn job_resume(State(st): State<AppState>, UrlPath(id): UrlPath<String>) -> Response {
     job_or_404(st.manager.resume(&id))
 }
@@ -415,6 +419,105 @@ async fn open_folder(State(st): State<AppState>, data: Data) -> Response {
     match tokio::task::spawn_blocking(move || opener::open(dir)).await {
         Ok(Ok(())) => Json(json!({"ok": true})).into_response(),
         _ => err(StatusCode::INTERNAL_SERVER_ERROR, "Couldn't open the folder."),
+    }
+}
+
+/// The files in the download folders, as they are on disk
+async fn files_get(State(st): State<AppState>) -> Response {
+    let folders = st.settings.get().folders;
+    let list = tokio::task::spawn_blocking(move || {
+        files::CATEGORIES.map(|c| {
+            let dir = folders.get(c);
+            json!({"category": c, "path": dir, "entries": files::listing(std::path::Path::new(dir), 5, &mut 2000)})
+        })
+    });
+    match list.await {
+        Ok(folders) => Json(json!({"folders": folders})).into_response(),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct Place {
+    category: String,
+    path: String,
+}
+
+/// What the Saved view can do with files. `name` in the answer is what it ended up being called
+#[derive(serde::Deserialize)]
+#[serde(tag = "action", rename_all = "lowercase")]
+enum FileChange {
+    Folder { at: Place, name: String },
+    Rename { item: Place, name: String },
+    Move { items: Vec<Place>, to: Place },
+    Copy { items: Vec<Place>, to: Place },
+    Trash { items: Vec<Place> },
+}
+
+async fn files_change(State(st): State<AppState>, data: Data) -> Response {
+    let Ok(change) = serde_json::from_value::<FileChange>(data.fields) else {
+        return err(StatusCode::BAD_REQUEST, "Unknown change.");
+    };
+    let folders = st.settings.get().folders;
+    let work = tokio::task::spawn_blocking(move || -> Result<Option<String>, String> {
+        let root = |p: &Place| std::path::PathBuf::from(folders.get(&p.category));
+        let item = |p: &Place| organize::item(&root(p), &p.path);
+        let folder = |p: &Place| organize::folder(&root(p), &p.path);
+        match change {
+            FileChange::Folder { at, name } => organize::new_folder(&folder(&at)?, &name).map(Some),
+            FileChange::Rename { item: p, name } => organize::rename(&item(&p)?, &name).map(Some),
+            FileChange::Move { items, to } => {
+                let to = folder(&to)?;
+                items.iter().try_for_each(|p| organize::transfer(&item(p)?, &to, false)).map(|_| None)
+            }
+            FileChange::Copy { items, to } => {
+                let to = folder(&to)?;
+                items.iter().try_for_each(|p| organize::transfer(&item(p)?, &to, true)).map(|_| None)
+            }
+            FileChange::Trash { items } => items.iter().try_for_each(|p| organize::to_trash(&item(p)?)).map(|_| None),
+        }
+    });
+    match work.await {
+        Ok(Ok(name)) => Json(json!({"ok": true, "name": name})).into_response(),
+        Ok(Err(msg)) => err(StatusCode::BAD_REQUEST, msg),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct FileQuery {
+    category: String,
+    path: String,
+}
+
+/// A picture of a downloaded file
+async fn files_thumb(State(st): State<AppState>, Query(q): Query<FileQuery>) -> Response {
+    let root = std::path::PathBuf::from(st.settings.get().folders.get(&q.category));
+    let file = files::inside(&root, &q.path).filter(|p| p.is_file() && files::is_media(p));
+    let picture = match file {
+        Some(file) => thumbs::get(&file).await,
+        None => None,
+    };
+    match picture.and_then(|p| std::fs::read(p).ok()) {
+        // The address changes with the file, so it can be kept
+        Some(data) => ([(header::CONTENT_TYPE, "image/jpeg"), (header::CACHE_CONTROL, "private, max-age=604800")], data).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+/// Play a downloaded file or open a subfolder; `reveal` selects it in the file manager instead
+async fn files_open(State(st): State<AppState>, data: Data) -> Response {
+    let category = str_field(data.get("category")).unwrap_or_else(|| "video".into());
+    let path = str_field(data.get("path")).unwrap_or_default();
+    let root = std::path::PathBuf::from(st.settings.get().folders.get(&category));
+    let Some(target) = files::inside(&root, &path) else {
+        return err(StatusCode::NOT_FOUND, "That file isn't there any more.");
+    };
+    // Only folders and media are opened: anything else could be a program
+    let reveal = data.get("reveal") == Some(&Value::Bool(true)) || !(target.is_dir() || files::is_media(&target));
+    match tokio::task::spawn_blocking(move || if reveal { opener::reveal(target) } else { opener::open(target) }).await {
+        Ok(Ok(())) => Json(json!({"ok": true})).into_response(),
+        _ => err(StatusCode::INTERNAL_SERVER_ERROR, "Couldn't open it."),
     }
 }
 
@@ -580,12 +683,17 @@ pub fn router(state: AppState) -> Router {
         .route("/jobs/{id}/", delete(job_delete))
         .route("/jobs/{id}/cancel/", post(job_cancel))
         .route("/jobs/{id}/pause/", post(job_pause))
+        .route("/jobs/{id}/stop/", post(job_stop))
         .route("/jobs/{id}/resume/", post(job_resume))
         .route("/jobs/{id}/priority/", post(job_priority))
         .route("/jobs/{id}/retry/", post(job_retry))
         .route("/jobs/{id}/file/", get(job_file))
         .route("/jobs/{id}/reveal/", post(job_reveal))
         .route("/folders/open/", post(open_folder))
+        .route("/files/", get(files_get))
+        .route("/files/open/", post(files_open))
+        .route("/files/thumb/", get(files_thumb))
+        .route("/files/change/", post(files_change))
         .route("/app/show/", post(app_show))
         .route("/pick-folder/", post(pick_folder))
         .route("/tools/", get(tools_get))

@@ -36,6 +36,7 @@ const ICONS = {
   retry: ["M3 12a9 9 0 1 0 3-6.7L3 8", "M3 3v5h5"],
   bolt: ["M13 2 3 14h9l-1 8 10-12h-9l1-8z"],
   pause: ["M8 5v14", "M16 5v14"],
+  stop: ["M6 6h12v12H6z"],
   play: ["M7 4v16l13-8z"],
   check: ["M20 6 9 17l-5-5"],
   chevron: ["m6 9 6 6 6-6"],
@@ -128,11 +129,13 @@ async function init() {
   if (state.tabId != null) {
     state.detected = await VG.detectedMedia(state.tabId);
     renderDetected();
+    // Streams under another name show up once the server has looked at them
+    chrome.runtime.sendMessage({ type: "check-media", tabId: state.tabId }).catch(() => {});
     // Keep the list current while the popup is open
     chrome.storage.onChanged.addListener((changes, area) => {
       const change = changes[VG.mediaKey(state.tabId)];
       if (area !== "session" || !change) return;
-      state.detected = change.newValue || [];
+      state.detected = VG.tidyMedia(change.newValue);
       renderDetected();
     });
   }
@@ -311,7 +314,7 @@ function detectHint() {
   return "Play the video for a few seconds, then open this popup again: the stream it plays will show up here.";
 }
 
-const KIND = { hls: "HLS stream", dash: "DASH stream", file: "Video file" };
+const KIND = { hls: "HLS stream", dash: "DASH stream", smooth: "Smooth stream", hds: "HDS stream", stream: "Video stream", file: "Video file" };
 
 function renderDetected() {
   const box = $("detected");
@@ -850,12 +853,13 @@ function renderJobs() {
 }
 
 function jobRow(job) {
-  const [tag, tone] = LOOK[job.status];
+  const recording = VG.isRecording(job);
+  const [tag, tone] = recording ? ["Recording", "red"] : LOOK[job.status];
   const active = VG.isActive(job);
   const mixing = job.status === "merging" || job.status === "processing";
   const info =
     job.status === "downloading"
-      ? [job.speed ? `${VG.formatBytes(job.speed)}/s` : "", job.eta != null ? `eta ${VG.formatDuration(job.eta)}` : "", job.stream ? `stream ${job.stream}` : ""]
+      ? [recording ? VG.formatBytes(job.downloaded_bytes) : "", job.speed ? `${VG.formatBytes(job.speed)}/s` : "", job.eta != null ? `eta ${VG.formatDuration(job.eta)}` : "", job.stream ? `stream ${job.stream}` : ""]
           .filter(Boolean)
           .join(" · ")
       : job.status === "done"
@@ -879,6 +883,7 @@ function jobRow(job) {
     h(
       "div",
       { class: "job-actions" },
+      recording && button("Stop and save", "stop", () => run(VG.api(`/jobs/${job.id}/stop/`, { method: "POST" })), { class: "icon-btn on" }),
       (VG.canPause(job) || job.status === "paused") &&
         button(
           job.status === "paused" ? "Resume" : "Pause",
@@ -901,7 +906,7 @@ function jobRow(job) {
         button("Retry", "retry", () =>
           run(VG.api(`/jobs/${job.id}/retry/`, { method: "POST" }).then((j) => chrome.runtime.sendMessage({ type: "track", ids: [j.id] }))),
         ),
-      button(active ? "Stop and remove" : "Remove", "cancel", () => removeJobs([job], VG.api(`/jobs/${job.id}/`, { method: "DELETE" }))),
+      button(recording ? "Throw the recording away" : active ? "Stop and remove" : "Remove", "cancel", () => removeJobs([job], VG.api(`/jobs/${job.id}/`, { method: "DELETE" }))),
     ),
     h(
       "div",
@@ -917,7 +922,7 @@ function jobRow(job) {
             "div",
             { class: "progress" },
             h("div", { class: `meter ${job.status === "done" ? "done" : ""} ${mixing ? "mixing" : ""}` }, h("span", { style: `width:${mixing ? 100 : job.progress}%` })),
-            h("span", { class: "pct" }, `${Math.floor(job.progress)}%`),
+            h("span", { class: "pct" }, recording ? "" : `${Math.floor(job.progress)}%`),
           ),
     job.notice && h("div", { class: "notice" }, job.notice),
   );

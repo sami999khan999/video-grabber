@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, LazyLock};
+use std::time::Duration;
 
 use command_group::AsyncCommandGroup;
 use indexmap::IndexMap;
@@ -19,9 +20,9 @@ use tokio_util::sync::CancellationToken;
 use crate::politeness::{self, Gate};
 use crate::proxy;
 use crate::settings::Store;
-use crate::util::{now, write_atomic};
+use crate::util::{hide_window, now, write_atomic};
 use crate::ytdlp::{self, clean_error, Login, NETWORK_ERROR};
-use crate::{config, direct, files, schedule};
+use crate::{config, direct, files, schedule, tools};
 
 /// Paused jobs keep their partial files and pick up where they stopped when resumed
 pub const ACTIVE: [&str; 6] = ["queued", "starting", "downloading", "processing", "merging", "paused"];
@@ -109,6 +110,9 @@ pub struct Job {
     /// Held until this time (local epoch seconds) by "Start at…"
     #[serde(default)]
     pub start_at: Option<f64>,
+    /// A live stream: recorded until it ends or is stopped ("Stop and save")
+    #[serde(default)]
+    pub live: bool,
     #[serde(default)]
     pub headers: Vec<(String, String)>,
     /// For direct downloads: the name the browser would have used, and the size it announced
@@ -121,6 +125,9 @@ pub struct Job {
     pub cookie_text: Option<String>,
     #[serde(skip)]
     pausing: bool,
+    /// A live recording told to stop and keep what it has
+    #[serde(skip)]
+    stopping: bool,
     #[serde(skip)]
     cancel: CancellationToken,
     #[serde(skip)]
@@ -155,11 +162,16 @@ impl Job {
             "mode": self.mode,
             "category": self.category,
             "start_at": self.start_at,
+            "live": self.live,
         })
     }
 
     pub fn is_finished(&self) -> bool {
         FINISHED.contains(&self.status.as_str())
+    }
+
+    fn recording(&self) -> bool {
+        self.live && self.status == "downloading"
     }
 
     pub fn cancel_token(&self) -> CancellationToken {
@@ -371,11 +383,13 @@ impl Manager {
                     filepath: None,
                     workdir,
                     start_at: item.start_at,
+                    live: false,
                     headers: item.headers,
                     direct_name,
                     direct_size: item.size,
                     cookie_text: item.cookie_text,
                     pausing: false,
+                    stopping: false,
                     cancel: CancellationToken::new(),
                     streams_done: 0,
                 };
@@ -486,7 +500,8 @@ impl Manager {
     /// Stop a download but keep what it has so far. Not while it joins or converts the file.
     pub fn pause(self: &Arc<Self>, id: &str) -> Option<Value> {
         let job = self.get(id)?;
-        if !["queued", "starting", "downloading"].contains(&job.status.as_str()) {
+        // What a live stream shows meanwhile would be lost, so a recording goes on
+        if !["queued", "starting", "downloading"].contains(&job.status.as_str()) || job.recording() {
             return Some(job.to_dict());
         }
         self.update(id, |j| j.pausing = true);
@@ -499,6 +514,19 @@ impl Manager {
                 j.speed = None;
                 j.eta = None;
             });
+        }
+        self.dict(id)
+    }
+
+    /// End a live recording and keep what it has.
+    pub fn stop_recording(self: &Arc<Self>, id: &str) -> Option<Value> {
+        let job = self.get(id)?;
+        if job.recording() {
+            self.update(id, |j| {
+                j.stopping = true;
+                j.stage = "Saving the recording".into();
+            });
+            job.cancel.cancel();
         }
         self.dict(id)
     }
@@ -719,7 +747,7 @@ impl Manager {
         let placed = (|| -> Result<(PathBuf, Option<String>), String> {
             let filepath = match done.filepath.filter(|p| p.is_file()) {
                 Some(p) => p,
-                None => largest_file(&job.workdir).ok_or("Download finished but no file was produced.")?,
+                None => largest_file(&job.workdir, false).ok_or("Download finished but no file was produced.")?,
             };
             let (stem, ext) = if job.mode == "direct" {
                 files::split_name(job.direct_name.as_deref().unwrap_or("download"))
@@ -807,7 +835,7 @@ impl Manager {
             return;
         }
         let _ = std::fs::remove_dir_all(&job.workdir);
-        if job.cancel.is_cancelled() || matches!(failure, Failure::Cancelled) {
+        if (job.cancel.is_cancelled() && !job.stopping) || matches!(failure, Failure::Cancelled) {
             self.update(id, |j| {
                 j.status = "cancelled".into();
                 j.stage = String::new();
@@ -859,6 +887,12 @@ impl Manager {
 
     async fn download_once(self: &Arc<Self>, job: &Job, cancel: &CancellationToken, proxy_url: &str, cookies: Option<&Path>) -> Result<Finished, Failure> {
         let cfg = config::get();
+        // A recording cut off before (a lost connection, a restart) can't be continued: keep it as it is
+        if self.get(&job.id).is_some_and(|j| j.live) {
+            if let Some(path) = save_recording(job).await {
+                return Ok(Finished { filepath: Some(path), ..Default::default() });
+            }
+        }
         let (program, mut args) = ytdlp::base_args(cookies, &job.headers).map_err(Failure::Error)?;
         // Cut to 80 bytes: some sites' ids are hundreds long, more than a file name may be
         let outtmpl = job.workdir.join("%(id).80B.%(ext)s");
@@ -875,6 +909,8 @@ impl Manager {
                 "download:VGP %(progress.{status,downloaded_bytes,total_bytes,total_bytes_estimate,fragment_index,fragment_count,speed,eta,filename})j\t%(info.{id,format_id,vcodec,title,thumbnail})j",
                 "--progress-template",
                 "postprocess:VGPP %(progress.{status,postprocessor})j",
+                "--print",
+                "before_dl:VGINFO %(.{is_live,title,thumbnail})j",
                 "--print",
                 "after_move:VGDONE %(.{filepath,height,title,thumbnail})j",
                 "--merge-output-format",
@@ -893,13 +929,18 @@ impl Manager {
         if job.format_id == "audio-mp3" {
             args.extend(["-x", "--audio-format", "mp3", "--audio-quality", "192K"].map(String::from));
         }
+        if cfg!(windows) {
+            // Nothing can ask ffmpeg to close the file there; in pieces, a recording plays anyway
+            args.extend(["--downloader-args", "ffmpeg_o:-movflags +frag_keyframe+empty_moov"].map(String::from));
+        }
         args.extend(politeness::polite_args());
         args.extend(["--proxy".into(), proxy_url.to_string()]);
         args.push("--".into());
         args.push(job.url.clone());
 
         tracing::info!("Job {}: downloading {} as {}", job.id, job.url, job.format_id);
-        let mut child = ytdlp::command(&program, &args)
+        let unpacked = ytdlp::Unpacked::new().map_err(|e| Failure::Error(format!("Couldn't start yt-dlp: {e}")))?;
+        let mut child = ytdlp::command(&program, &args, &unpacked)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .group_spawn()
@@ -923,6 +964,9 @@ impl Manager {
         let mut finished = Finished::default();
         let mut errors: Vec<String> = vec![];
         let mut tail: Vec<String> = vec![];
+        let mut live = false;
+        let mut tick = tokio::time::interval(Duration::from_secs(1));
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tokio::select! {
                 line = rx.recv() => {
@@ -931,6 +975,12 @@ impl Manager {
                         self.on_progress(&job.id, rest);
                     } else if let Some(rest) = line.strip_prefix("VGPP ") {
                         self.on_postprocess(&job.id, rest);
+                    } else if let Some(rest) = line.strip_prefix("VGINFO ") {
+                        let info: Value = serde_json::from_str(rest).unwrap_or_default();
+                        live = info["is_live"] == true;
+                        if live {
+                            self.on_live(&job.id, &info);
+                        }
                     } else if let Some(rest) = line.strip_prefix("VGDONE ") {
                         if let Ok(v) = serde_json::from_str::<Value>(rest) {
                             finished.filepath = v["filepath"].as_str().map(PathBuf::from);
@@ -945,9 +995,31 @@ impl Manager {
                         if tail.len() > 20 { tail.remove(0); }
                     }
                 }
+                // yt-dlp leaves live streams to ffmpeg and says nothing about how far they are
+                _ = tick.tick(), if live => {
+                    let size = largest_file(&job.workdir, true).and_then(|p| p.metadata().ok()).map_or(0, |m| m.len());
+                    self.update(&job.id, |j| {
+                        j.speed = Some(size.saturating_sub(j.downloaded_bytes) as f64);
+                        j.downloaded_bytes = size;
+                    });
+                }
                 _ = cancel.cancelled() => {
+                    let keep = self.get(&job.id).is_some_and(|j| j.stopping);
+                    #[cfg(unix)]
+                    if keep {
+                        // Lets ffmpeg close the file properly
+                        use command_group::{Signal, UnixChildExt};
+                        let _ = child.signal(Signal::SIGINT);
+                        let _ = tokio::time::timeout(Duration::from_secs(8), child.wait()).await;
+                    }
                     let _ = child.kill().await;
                     let _ = child.wait().await;
+                    if keep {
+                        return match save_recording(job).await {
+                            Some(path) => Ok(Finished { filepath: Some(path), ..Default::default() }),
+                            None => Err(Failure::Error("Nothing was recorded yet.".into())),
+                        };
+                    }
                     return Err(Failure::Cancelled);
                 }
             }
@@ -957,6 +1029,12 @@ impl Manager {
             return Err(Failure::Cancelled);
         }
         if !status.success() {
+            if live {
+                // The stream broke off: what came in until then is worth keeping
+                if let Some(path) = save_recording(job).await {
+                    return Ok(Finished { filepath: Some(path), ..Default::default() });
+                }
+            }
             let msg = errors.last().cloned().unwrap_or_else(|| ytdlp::error_from_stderr(&tail.join("\n"), status.code()));
             return Err(Failure::Error(msg));
         }
@@ -1020,6 +1098,25 @@ impl Manager {
                 Some("finished") => j.streams_done += 1,
                 _ => {}
             }
+        });
+    }
+
+    /// A live stream started recording
+    fn on_live(&self, id: &str, info: &Value) {
+        self.update(id, |j| {
+            let text = |key: &str| info[key].as_str().unwrap_or("").to_string();
+            if j.title.is_empty() {
+                j.title = text("title");
+            }
+            if j.thumbnail.is_empty() {
+                j.thumbnail = text("thumbnail");
+            }
+            j.live = true;
+            j.status = "downloading".into();
+            j.stage = "Recording".into();
+            j.total_bytes = None;
+            j.downloaded_bytes = 0;
+            j.eta = None;
         });
     }
 
@@ -1152,7 +1249,34 @@ fn stream_count(info: &Value, filename: Option<&str>) -> usize {
     }
 }
 
-fn largest_file(dir: &Path) -> Option<PathBuf> {
+/// Turn what a live stream left behind into a normal file
+async fn save_recording(job: &Job) -> Option<PathBuf> {
+    let part = largest_file(&job.workdir, true).filter(|p| p.metadata().is_ok_and(|m| m.len() > 0))?;
+    let mut ffmpeg = tools::paths().ffmpeg?;
+    if ffmpeg.is_dir() {
+        ffmpeg.push(format!("ffmpeg{}", std::env::consts::EXE_SUFFIX));
+    }
+    let kinds: &[(&str, &[&str])] = match job.format_id.as_str() {
+        "audio-mp3" => &[("mp3", &["-vn", "-b:a", "192k"])],
+        f if f.starts_with("audio") => &[("m4a", &["-vn", "-c", "copy"]), ("mka", &["-vn", "-c", "copy"])],
+        _ => &[("mp4", &["-c", "copy", "-movflags", "+faststart"]), ("mkv", &["-c", "copy"])],
+    };
+    for (ext, args) in kinds {
+        let out = job.workdir.join(format!("recording.{ext}"));
+        let mut cmd = tokio::process::Command::new(&ffmpeg);
+        cmd.args(["-v", "error", "-y", "-i"]).arg(&part).args(*args).arg(&out);
+        cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).kill_on_drop(true);
+        hide_window(&mut cmd);
+        if cmd.status().await.is_ok_and(|s| s.success()) && out.metadata().is_ok_and(|m| m.len() > 0) {
+            return Some(out);
+        }
+        let _ = std::fs::remove_file(&out);
+    }
+    None
+}
+
+/// The biggest file there; `unfinished` counts the ones still being written too
+fn largest_file(dir: &Path, unfinished: bool) -> Option<PathBuf> {
     std::fs::read_dir(dir)
         .ok()?
         .flatten()
@@ -1160,7 +1284,7 @@ fn largest_file(dir: &Path) -> Option<PathBuf> {
         .filter(|p| p.is_file())
         .filter(|p| {
             let name = p.to_string_lossy();
-            !(name.ends_with(".part") || name.ends_with(".ytdl") || name.contains(".part-Frag") || name.ends_with(".vgpart.json"))
+            !((name.ends_with(".part") && !unfinished) || name.ends_with(".ytdl") || name.contains(".part-Frag") || name.ends_with(".vgpart.json"))
         })
         .max_by_key(|p| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0))
 }

@@ -91,6 +91,8 @@ export interface Job {
   category?: string | null;
   /** Desktop app only: not before this unix time ("Start at…") */
   start_at?: number | null;
+  /** Desktop app only: a live stream, recorded until it ends or is stopped */
+  live?: boolean;
 }
 
 export interface NewJob {
@@ -145,6 +147,34 @@ export interface DesktopSettings {
   clipboard: boolean;
 }
 
+/** A file or folder inside a download folder */
+export interface FileEntry {
+  name: string;
+  dir: boolean;
+  size: number;
+  /** Unix seconds */
+  modified: number;
+  children: FileEntry[] | null;
+}
+
+export interface DownloadFolder {
+  category: Category;
+  path: string;
+  entries: FileEntry[];
+}
+
+/** A file or folder by where it is: "" is the download folder itself */
+export interface FilePlace {
+  category: Category;
+  path: string;
+}
+
+export type FileChange =
+  | { action: "folder"; at: FilePlace; name: string }
+  | { action: "rename"; item: FilePlace; name: string }
+  | { action: "move" | "copy"; items: FilePlace[]; to: FilePlace }
+  | { action: "trash"; items: FilePlace[] };
+
 export interface ToolsStatus {
   ready: boolean;
   tools: { name: string; path: string | null; source: "managed" | "system" | null; version: string | null }[];
@@ -158,7 +188,9 @@ export const formatLimit = (kbps: number) =>
 
 export const ACTIVE_STATUSES: JobStatus[] = ["queued", "starting", "downloading", "processing", "merging", "paused"];
 /** Running or waiting, so it can still be paused (not while the file is being joined) */
-export const canPause = (job: Job) => ["queued", "starting", "downloading"].includes(job.status);
+export const canPause = (job: Job) => ["queued", "starting", "downloading"].includes(job.status) && !isRecording(job);
+/** A live stream being recorded: it can't be paused, only stopped and saved */
+export const isRecording = (job: Job) => !!job.live && job.status === "downloading";
 export const isActive = (job: Job) => ACTIVE_STATUSES.includes(job.status);
 
 // The priority download on top, then live downloads, mixing, waiting and finished; newest first within each group
@@ -223,6 +255,7 @@ export const videoApi = {
   cancel: (id: string) => request<Job>(`/jobs/${id}/cancel/`, { method: "POST" }, "Failed to cancel."),
   retry: (id: string) => request<Job>(`/jobs/${id}/retry/`, { method: "POST" }, "Failed to retry."),
   pause: (id: string) => request<Job>(`/jobs/${id}/pause/`, { method: "POST" }, "Failed to pause."),
+  stopRecording: (id: string) => request<Job>(`/jobs/${id}/stop/`, { method: "POST" }, "Failed to stop the recording."),
   resume: (id: string) => request<Job>(`/jobs/${id}/resume/`, { method: "POST" }, "Failed to resume."),
   prioritize: (id: string, on = true) =>
     request<Job>(`/jobs/${id}/priority/`, { method: "POST", body: JSON.stringify({ on }) }, "Failed to change priority."),
@@ -257,6 +290,13 @@ export const videoApi = {
     ),
   openFolder: (category: Category) =>
     request<{ ok: boolean }>("/folders/open/", { method: "POST", body: JSON.stringify({ category }) }, "Couldn't open the folder."),
+  files: () => request<{ folders: DownloadFolder[] }>("/files/", { method: "GET" }, "Couldn't read the download folders."),
+  changeFiles: (change: FileChange) =>
+    request<{ ok: boolean; name: string | null }>("/files/change/", { method: "POST", body: JSON.stringify(change) }, "Couldn't change the files."),
+  thumbUrl: (category: Category, path: string, modified: number) =>
+    `${API_BASE}/files/thumb/?${new URLSearchParams({ category, path, v: String(modified) })}`,
+  openFile: (category: Category, path: string, reveal = false) =>
+    request<{ ok: boolean }>("/files/open/", { method: "POST", body: JSON.stringify({ category, path, reveal }) }, "Couldn't open it."),
   reveal: (id: string) => request<{ ok: boolean }>(`/jobs/${id}/reveal/`, { method: "POST" }, "Couldn't show the file."),
   tools: () => request<ToolsStatus>("/tools/", { method: "GET" }, "Couldn't check the tools."),
   installTools: () => request<ToolsStatus>("/tools/install/", { method: "POST", body: "{}" }, "Couldn't start the download."),

@@ -1,7 +1,7 @@
 //! Running yt-dlp as a separate program (ytdlp.py, and clean_error from jobs.py).
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::LazyLock;
 
@@ -182,11 +182,32 @@ pub fn base_args(cookies: Option<&Path>, headers: &[(String, String)]) -> Result
     Ok((ytdlp.to_string_lossy().into_owned(), args))
 }
 
-pub fn command(program: &str, args: &[String]) -> tokio::process::Command {
+/// A place for yt-dlp to unpack itself (85 MB). It cleans up when it ends, but not when it's killed
+/// (a pause, a cancel), so the folder goes with this value.
+pub struct Unpacked(PathBuf);
+
+impl Unpacked {
+    pub fn new() -> std::io::Result<Unpacked> {
+        let dir = std::env::temp_dir().join(format!("video-grabber-{:016x}", rand::random::<u64>()));
+        std::fs::create_dir(&dir)?;
+        Ok(Unpacked(dir))
+    }
+}
+
+impl Drop for Unpacked {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+pub fn command(program: &str, args: &[String], unpacked: &Unpacked) -> tokio::process::Command {
     let mut cmd = tokio::process::Command::new(program);
     cmd.args(args)
         .env("PYTHONIOENCODING", "utf-8")
         .env("PYTHONUTF8", "1")
+        .env("TMPDIR", &unpacked.0)
+        .env("TEMP", &unpacked.0)
+        .env("TMP", &unpacked.0)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -213,7 +234,8 @@ async fn run_json(url: &str, headers: &[(String, String)], cookies: Option<&Path
     args.extend(extra.iter().cloned());
     args.push("--".into());
     args.push(url.to_string());
-    let mut child = command(&program, &args).group_spawn().map_err(|e| format!("Couldn't start yt-dlp: {e}"))?;
+    let unpacked = Unpacked::new().map_err(|e| format!("Couldn't start yt-dlp: {e}"))?;
+    let mut child = command(&program, &args, &unpacked).group_spawn().map_err(|e| format!("Couldn't start yt-dlp: {e}"))?;
     let mut stdout = child.inner().stdout.take().unwrap();
     let mut stderr = child.inner().stderr.take().unwrap();
     let (mut out, mut err) = (Vec::new(), Vec::new());

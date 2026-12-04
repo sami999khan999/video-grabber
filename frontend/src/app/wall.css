@@ -17,6 +17,8 @@
   --sky-1: #062430;
   --sky-2: #0b4a57;
   --outline: 2.5px solid var(--ink);
+  --font-ui: "Rubik Variable";
+  --font-title: "Playfair Display Variable";
 }
 
 html,
@@ -643,6 +645,80 @@ button.pp-tv {
   font-weight: 900;
 }
 
+/* A download folder: a colored tab and front, with its files inside */
+.pp-folder {
+  --tone: var(--teal);
+  position: relative;
+  border: var(--outline);
+  border-radius: 4px 18px 18px 18px;
+  background: linear-gradient(180deg, #1d232b, #12161b);
+  box-shadow: 0 4px 0 var(--ink);
+}
+
+.pp-folder.is-music { --tone: var(--pink); }
+
+.pp-folder::before {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  left: -2.5px;
+  width: 92px;
+  height: 13px;
+  border: var(--outline);
+  border-bottom: 0;
+  border-radius: 10px 14px 0 0;
+  background: color-mix(in srgb, var(--tone), #000 22%);
+}
+
+.pp-folder-front {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 50px;
+  padding: 6px 8px 6px 14px;
+  border-radius: 1px 15px 15px 15px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--tone), #fff 22%), var(--tone));
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.35);
+  color: var(--ink);
+}
+
+/* Something is being dragged over it */
+.pp-folder.is-target,
+.pp-file-row.is-target {
+  outline: 3px solid var(--yellow);
+  outline-offset: 2px;
+}
+
+.pp-folder.is-open > .pp-folder-front {
+  border-bottom: var(--outline);
+  border-radius: 1px 15px 0 0;
+}
+
+/* The picture of a file: a little screen, or a record sleeve */
+.pp-file-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 96px;
+  height: 56px;
+  overflow: hidden;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--tone), #fff 15%), color-mix(in srgb, var(--tone), #000 30%));
+  color: var(--ink);
+}
+
+.pp-file-art.is-square { width: 56px; }
+
+.pp-file-art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 .pp-scroll {
   scrollbar-width: thin;
   scrollbar-color: #3a414b transparent;
@@ -777,6 +853,7 @@ button.pp-tv {
   outline: none;
 }
 
+.pp-menu-item[aria-pressed="true"],
 .pp-menu-item[aria-selected="true"] {
   background: linear-gradient(180deg, #ffe680, #ffc61a);
   color: var(--ink);

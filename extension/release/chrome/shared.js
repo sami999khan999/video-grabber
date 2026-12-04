@@ -93,7 +93,16 @@ var VG = (() => {
   const mediaKey = (tabId) => `media:${tabId}`;
   // What the popup looked this tab's page up as (see popup.js)
   const pageKey = (tabId) => `page:${tabId}`;
-  const detectedMedia = async (tabId) => (await chrome.storage.session.get(mediaKey(tabId)))[mediaKey(tabId)] || [];
+  /** Without what turned out not to be a video, and without the numbered pieces of a stream */
+  const tidyMedia = (list = []) => {
+    const media = list.filter((m) => m.kind !== "maybe" && m.kind !== "no");
+    if (media.every((m) => m.kind === "file")) return media;
+    const shape = (m) => m.url.split("?")[0].replace(/\d+/g, "#");
+    const count = {};
+    for (const m of media) if (m.kind === "file") count[shape(m)] = (count[shape(m)] || 0) + 1;
+    return media.filter((m) => m.kind !== "file" || count[shape(m)] < 3);
+  };
+  const detectedMedia = async (tabId) => tidyMedia((await chrome.storage.session.get(mediaKey(tabId)))[mediaKey(tabId)]);
 
   /**
    * The browser's cookies for these addresses as a Netscape cookies.txt, for one download.
@@ -207,8 +216,10 @@ var VG = (() => {
 
   const ACTIVE = ["queued", "starting", "downloading", "processing", "merging", "paused"];
   const isActive = (job) => ACTIVE.includes(job.status);
+  /** A live stream being recorded: it can't be paused, only stopped and saved */
+  const isRecording = (job) => !!job.live && job.status === "downloading";
   // Running or waiting, so it can still be paused (not while the file is being joined)
-  const canPause = (job) => ["queued", "starting", "downloading"].includes(job.status);
+  const canPause = (job) => ["queued", "starting", "downloading"].includes(job.status) && !isRecording(job);
 
   const RANK = { downloading: 0, merging: 1, processing: 1, starting: 2, queued: 3, paused: 3, error: 4, done: 5, cancelled: 6 };
   // The priority download on top, then by status, newest first
@@ -280,9 +291,9 @@ var VG = (() => {
 
   return {
     YOUTUBE, hasYouTube, requestYouTube, YOUTUBE_LOGIN_COOKIES, syncYouTubeLogin, timeAgo,
-    ALL_SITES, hasAllSites, requestAllSites, mediaKey, pageKey, detectedMedia, cookieTextFor,
+    ALL_SITES, hasAllSites, requestAllSites, mediaKey, pageKey, detectedMedia, tidyMedia, cookieTextFor,
     runCommand, NATIVE_HOST, startApp, isLocal, serverStatus, isDesktop, hasFeature, toCookieText,
     DEFAULTS, getSettings, normalizeServer, hasAccess, requestAccess, api,
-    isActive, canPause, byPriority, isYouTube, freshYouTubeLogin, formatBytes, formatDuration, PRESETS,
+    isActive, canPause, isRecording, byPriority, isYouTube, freshYouTubeLogin, formatBytes, formatDuration, PRESETS,
   };
 })();

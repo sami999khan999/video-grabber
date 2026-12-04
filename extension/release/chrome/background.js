@@ -58,6 +58,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
         : [{ url: source.webpage_url, format_id: formatId, label, title: source.title, thumbnail: source.thumbnail, cookies }];
     } catch (err) {
       // A site the server can't read: fall back to the video this tab was seen playing
+      if (!err.offline && tab) await checkMaybes(tab.id);
       const [media] = err.offline || !tab ? [] : await VG.detectedMedia(tab.id);
       if (!media) throw err;
       source = { title: tab.title };
@@ -168,16 +169,30 @@ async function notify(id, title, message) {
 // popup offer them on sites the server can't read by itself. Only sites the user allowed are
 // visible here (localhost always; every site once "Detect videos" is on in Settings).
 
-const MANIFEST = /\.(m3u8|mpd)(?:$|[?#])/i;
+// HLS, DASH, Smooth Streaming and HDS
+const MANIFEST = /\.(m3u8|mpd|f4m)$|\.isml?\/manifest/i;
 const MEDIA_FILE = /\.(mp4|webm|m4v|mov|mkv|ogv|flv|mp3|m4a|ogg|opus|wav)(?:$|[?#])/i;
-const MANIFEST_TYPE = /mpegurl|dash\+xml/i;
+const MANIFEST_TYPE = /mpegurl|dash\+xml|ms-sstr\+xml|f4m\+xml/i;
+// Some players get their playlist under another name (master.txt, /playlist/abc): it looks like
+// plain text from outside, so these are looked into once the user asks what's playing
+const MAYBE_URL = /m3u8|mpd\b|hls|dash\b|playlist|chunklist|manifest|master|stream|\.txt\b/i;
+const MAYBE_TYPE = /^($|text\/(plain|xml)|application\/(xml|octet-stream|force-download)|binary\/)/i;
+const MAYBE_MAX_BYTES = 1024 * 1024;
 const MEDIA_TYPE = /^(video|audio)\//i;
 // Pieces of a stream, not the stream itself
-const SEGMENT = /\.(ts|m4s|aac|vtt)(?:$|[?#])|[?&](range|bytes)=\d|init\.mp4/i;
+const SEGMENT = /\.(ts|m4s|m4f|cmf[vat]|aac|vtt|srt|key)(?:$|[?#])|[?&](range|bytes)=\d|init\.mp4|\/(QualityLevels|Fragments)\(|Seg\d+-Frag\d+/i;
 // YouTube's own servers (YouTube links work directly) and common ad hosts
 const SKIP_HOST = /(^|\.)(googlevideo\.com|ytimg\.com|doubleclick\.net|googlesyndication\.com|imasdk\.googleapis\.com)$/i;
 const MIN_FILE_BYTES = 512 * 1024; // smaller files are previews, sounds or ad snippets
-const MAX_PER_TAB = 15;
+const MAX_PER_TAB = 15; // of streams, of files and of maybes
+
+const mediaKind = (url, type) => {
+  if (/mpegurl/i.test(type)) return "hls";
+  if (/dash\+xml/i.test(type)) return "dash";
+  if (/ms-sstr/i.test(type)) return "smooth";
+  if (/f4m/i.test(type)) return "hds";
+  return /\.mpd$|format=mpd/i.test(url.pathname) ? "dash" : /\.f4m$/i.test(url.pathname) ? "hds" : /\.isml?\/manifest(?!.*m3u8)/i.test(url.pathname) ? "smooth" : "hls";
+};
 
 const header = (headers, name) => headers?.find((h) => h.name.toLowerCase() === name)?.value || "";
 
@@ -195,7 +210,6 @@ chrome.webRequest.onHeadersReceived.addListener(
     const type = header(details.responseHeaders, "content-type");
     const manifest = MANIFEST.test(url.pathname) || MANIFEST_TYPE.test(type);
     const file = !manifest && (MEDIA_FILE.test(url.pathname) || MEDIA_TYPE.test(type));
-    if (!manifest && !file) return;
     if (!manifest && (SEGMENT.test(details.url) || /mp2t/i.test(type))) return;
 
     // A partial (206) answer gives the full size after the slash in Content-Range
@@ -203,13 +217,18 @@ chrome.webRequest.onHeadersReceived.addListener(
     const size = Number(range?.[1] || header(details.responseHeaders, "content-length")) || null;
     if (file && size && size < MIN_FILE_BYTES) return;
 
-    recordMedia(details, { manifest, type, size });
+    const maybe =
+      !manifest && !file && details.method === "GET" && details.type !== "media" &&
+      MAYBE_URL.test(url.pathname + url.search) && (MAYBE_TYPE.test(type) || /m3u8/i.test(url.pathname)) && !(size > MAYBE_MAX_BYTES);
+    if (!manifest && !file && !maybe) return;
+
+    recordMedia(details, { kind: manifest ? mediaKind(url, type) : file ? "file" : "maybe", size });
   },
   { urls: ["<all_urls>"], types: ["media", "xmlhttprequest", "other"] },
   ["responseHeaders"],
 );
 
-const recordMedia = serialMedia(async (details, { manifest, type, size }) => {
+const recordMedia = serialMedia(async (details, { kind, size }) => {
   const { server, detect } = await VG.getSettings();
   if (!detect || details.url.startsWith(server)) return;
 
@@ -229,7 +248,6 @@ const recordMedia = serialMedia(async (details, { manifest, type, size }) => {
     }
   })();
 
-  const kind = manifest ? (/mpd|dash/i.test(details.url + type) ? "dash" : "hls") : "file";
   const entry = {
     url: details.url,
     kind,
@@ -245,8 +263,47 @@ const recordMedia = serialMedia(async (details, { manifest, type, size }) => {
   const list = (await chrome.storage.session.get(key))[key] || [];
   // Same file with fresh tokens in the query counts once
   const id = details.url.split("?")[0];
-  const rest = list.filter((m) => m.url.split("?")[0] !== id);
-  await chrome.storage.session.set({ [key]: [entry, ...rest].slice(0, MAX_PER_TAB) });
+  const known = list.find((m) => m.url.split("?")[0] === id);
+  // Looked into before: live players ask for their playlist every few seconds
+  if (kind === "maybe" && known) entry.kind = known.kind;
+  const rest = list.filter((m) => m !== known);
+  // Counted apart, or the pieces of a stream push the stream itself out
+  const count = {};
+  const group = (m) => (["file", "maybe", "no"].includes(m.kind) ? m.kind : "stream");
+  const kept = [entry, ...rest].filter((m) => (count[group(m)] = (count[group(m)] || 0) + 1) <= MAX_PER_TAB);
+  await chrome.storage.session.set({ [key]: kept });
+});
+
+/** With no stream in plain sight, find out which of the maybes is one. The server reads them. */
+async function checkMaybes(tabId) {
+  const key = VG.mediaKey(tabId);
+  const all = (await chrome.storage.session.get(key))[key] || [];
+  if (all.some((m) => !["file", "maybe", "no"].includes(m.kind))) return;
+  // The list of qualities is asked for before the quality that plays
+  const maybes = all.filter((m) => m.kind === "maybe").reverse().slice(0, 6);
+  const kinds = new Map();
+  await Promise.all(
+    maybes.map(async (m) => {
+      try {
+        const cookies = await VG.cookieTextFor([m.pageUrl, m.url]);
+        const { kind, formats } = await VG.api("/info/", { method: "POST", body: { url: m.url, headers: m.headers, cookies } });
+        kinds.set(m.url, kind === "video" && formats?.length ? "stream" : "no");
+      } catch (err) {
+        if (!err.offline) kinds.set(m.url, "no");
+      }
+    }),
+  );
+  if (!kinds.size) return;
+  await serialMedia(async () => {
+    const list = (await chrome.storage.session.get(key))[key] || [];
+    await chrome.storage.session.set({ [key]: list.map((m) => (m.kind === "maybe" && kinds.has(m.url) ? { ...m, kind: kinds.get(m.url) } : m)) });
+  })();
+}
+
+chrome.runtime.onMessage.addListener((message, _sender, reply) => {
+  if (message.type !== "check-media") return false;
+  checkMaybes(message.tabId).then(() => reply(true), () => reply(false));
+  return true;
 });
 
 const forgetTab = serialMedia((tabId) => chrome.storage.session.remove([VG.mediaKey(tabId), VG.pageKey(tabId)]));
@@ -308,7 +365,9 @@ chrome.runtime.onMessage.addListener((message, _sender, reply) => {
 const overlayKey = (tabId) => `overlay:${tabId}`;
 
 /** Look up what a player plays: the link of a hover preview, or else the frame's page (an embedded player), the tab's page, then the stream seen. */
-async function overlayInfo({ pageUrl, frameUrl, linkUrl }, tab) {
+async function overlayInfo({ pageUrl, frameUrl, linkUrl, player }, tab) {
+  // Looked up alongside, so a site the server can't read doesn't take twice as long
+  const seen = linkUrl ? Promise.resolve(null) : playingSource(tab, player).catch(() => null);
   // A frame can't see the address of the page around it; the tab can
   const candidates = [...new Set((linkUrl ? [linkUrl] : [frameUrl, pageUrl || tab.url]).filter((u) => /^https?:/.test(u || "")))];
   let lastError = null;
@@ -325,17 +384,51 @@ async function overlayInfo({ pageUrl, frameUrl, linkUrl }, tab) {
     }
   }
   // A site the server can't read: the video the tab was seen playing
-  const media = (await VG.detectedMedia(tab.id)).filter((m) => m.kind !== "file" || !m.size || m.size > 512 * 1024);
-  if (media.length) {
-    const source = {
-      kind: "media",
-      title: tab.title,
-      entries: media.map((m) => ({ url: m.url, kind: m.kind, ext: m.ext, size: m.size, headers: m.headers, pageUrl: m.pageUrl })),
-    };
+  const source = await seen;
+  if (source) {
     await chrome.storage.session.set({ [overlayKey(tab.id)]: { source } });
     return { ok: true, source };
   }
   return { ok: false, error: lastError?.message || "No video found here." };
+}
+
+/** The streams and files the tab was seen playing, one entry per quality; the player's own come first */
+async function playingSource(tab, player) {
+  await checkMaybes(tab.id);
+  const media = (await VG.detectedMedia(tab.id)).sort((a, b) => (a.kind === "file") - (b.kind === "file")).slice(0, 6);
+  const found = await Promise.all(
+    media.map(async (m) => {
+      if (m.kind === "file") return { m, formats: [], duration: 0 };
+      try {
+        const cookies = await VG.cookieTextFor([m.pageUrl, m.url]);
+        const { formats = [], duration = 0, live = false } = await VG.api("/info/", { method: "POST", body: { url: m.url, headers: m.headers, cookies } });
+        return { m, formats, duration, live };
+      } catch {
+        return { m, formats: [], duration: 0 };
+      }
+    }),
+  );
+  // A live stream has no length
+  const sameLength = (a, b) => (a.live && b.live) || (a.duration > 0 && b.duration > 0 && Math.abs(a.duration - b.duration) <= 3);
+  const listed = (s) => s.formats.filter((f) => f.type === "video" && f.format_id !== "best");
+  const playing = (s) => !!player && sameLength(s, player);
+  // A player loads the list of qualities and then the one it picked: that one is in the list already
+  const streams = found.filter((s) => listed(s).length || !found.some((o) => listed(o).length && sameLength(o, s)));
+  if (!streams.length) return null;
+
+  // What the player shows is the quality of a stream that doesn't say; wide films count by their width
+  const shown = player?.height ? `${player.width >= player.height ? Math.max(player.height, Math.round((player.width * 9) / 16)) : player.width}p` : "";
+  const entries = streams
+    .sort((a, b) => playing(b) - playing(a))
+    .flatMap((s) => {
+      const base = { url: s.m.url, kind: s.m.kind, headers: s.m.headers, pageUrl: s.m.pageUrl, other: streams.some(playing) && !playing(s), ...(s.live ? { note: "Records until you stop it" } : {}) };
+      const audio = s.formats.filter((f) => f.type === "audio").map((f) => ({ ...base, ...f, size: f.filesize, note: base.note || f.note }));
+      const videos = listed(s).map((f) => ({ ...base, ...f, size: f.filesize, note: base.note || f.note }));
+      if (videos.length) return [...videos, ...audio];
+      const quality = playing(s) || streams.length === 1 ? shown : "";
+      return [{ ...base, type: "video", format_id: "best", quality: quality || "Video", ext: s.m.kind === "file" ? s.m.ext : "mp4", size: s.m.size && s.m.kind === "file" ? s.m.size : s.formats[0]?.filesize }, ...audio];
+    });
+  return { kind: "media", title: tab.title, live: !!streams[0].live, duration: streams[0].duration || player?.duration || 0, entries };
 }
 
 /** Queue what was picked in the overlay's menu */
@@ -362,7 +455,7 @@ async function overlayGrab({ choice }, tab) {
     const direct = m.kind === "file" && VG.hasFeature(status, "direct");
     items = [{
       url: m.url,
-      format_id: "best",
+      format_id: m.format_id,
       label: choice.label,
       title: source.title || tab.title,
       headers: m.headers,
@@ -383,6 +476,20 @@ const fileNameFor = (title, ext) => {
   return ext ? `${name}.${ext}` : name;
 };
 
+/** The theme's fonts for the overlay, as base64 (messages carry JSON only) */
+const overlayFonts = () =>
+  Promise.all(
+    [
+      { file: "rubik.woff2", family: "VG Rubik", weight: "500 900" },
+      { file: "playfair-italic.woff2", family: "VG Playfair", weight: "900", style: "italic" },
+    ].map(async ({ file, ...font }) => {
+      const bytes = new Uint8Array(await (await fetch(chrome.runtime.getURL(`fonts/${file}`))).arrayBuffer());
+      let binary = "";
+      for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+      return { ...font, data: btoa(binary) };
+    }),
+  );
+
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   const tab = sender.tab;
   if (!tab) return false;
@@ -391,6 +498,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     return true;
   };
   if (message.type === "overlay-info") return run(overlayInfo(message, tab));
+  if (message.type === "overlay-fonts") return run(overlayFonts().then((fonts) => ({ ok: true, fonts })));
   if (message.type === "overlay-grab") return run(overlayGrab(message, tab));
   if (message.type === "overlay-hide-site") {
     return run(

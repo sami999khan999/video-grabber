@@ -1,12 +1,14 @@
 //! Looking a link up: formats for a video, entries for a playlist (services.py).
 
 use std::collections::{HashMap, HashSet};
-use std::time::Instant;
+use std::sync::LazyLock;
+use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
+use regex::Regex;
 use serde_json::{json, Map, Value};
 
-use crate::config;
+use crate::{config, direct};
 use crate::util::first_max_by;
 use crate::ytdlp::{self, is_youtube_host, mix_video_url, playing_playlist};
 
@@ -60,8 +62,88 @@ async fn extract_uncached(url: &str, headers: &[(String, String)], cookie_text: 
         args.extend(["--playlist-start".into(), start.to_string()]);
         args.extend(["--playlist-end".into(), (start + ENDLESS_LIST_LENGTH - 1).to_string()]);
     }
-    let info = ytdlp::extract_info(url, headers, cookie_text, &args).await?;
-    build_for(&info, url, start)
+    let mut info = ytdlp::extract_info(url, headers, cookie_text, &args).await?;
+    // DASH, Smooth Streaming and HDS streams come without their length, which the sizes are worked out from
+    let silent = |f: &Value| matches!(str_of(f, "protocol"), Some("http_dash_segments" | "ism" | "f4m"));
+    if truthy(info.get("duration")).is_none()
+        && info["is_live"] != true
+        && str_of(&info, "extractor_key") == Some("Generic")
+        && info["formats"].as_array().is_some_and(|f| f.iter().any(silent))
+    {
+        let length = tokio::time::timeout(Duration::from_secs(8), stream_length(url, headers, cookie_text)).await;
+        if let Ok(Some(length)) = length {
+            info["duration"] = json!(length);
+        }
+    }
+    let mut out = build_for(&info, url, start)?;
+    let is_hls = str_of(&info, "extractor_key") == Some("Generic")
+        && info["formats"].as_array().is_some_and(|f| f.iter().any(|f| str_of(f, "protocol").is_some_and(|p| p.starts_with("m3u8"))));
+    // A stream in one quality doesn't say its bitrate
+    if out["kind"] == "video" && out["formats"][0]["filesize"].is_null() && is_hls {
+        let sampled = tokio::time::timeout(Duration::from_secs(8), sample_size(url, headers, cookie_text)).await;
+        if let Ok(Some(size)) = sampled {
+            out["formats"][0]["filesize"] = json!(size);
+        }
+    }
+    Ok(out)
+}
+
+async fn stream_length(url: &str, headers: &[(String, String)], cookie_text: Option<&str>) -> Option<f64> {
+    let get = direct::client().ok()?.get(url).headers(direct::headers_for(headers, cookie_text, url));
+    let manifest = get.send().await.ok()?.error_for_status().ok()?.bytes().await.ok()?;
+    manifest_length(&manifest)
+}
+
+/// How long a stream says it is, in seconds
+fn manifest_length(manifest: &[u8]) -> Option<f64> {
+    static DASH: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r#"mediaPresentationDuration="P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:([\d.]+)S)?""#).unwrap());
+    static SMOOTH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<SmoothStreamingMedia[^>]*").unwrap());
+    static SMOOTH_LENGTH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"\sDuration="(\d+)""#).unwrap());
+    static SMOOTH_SCALE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"\sTimeScale="(\d+)""#).unwrap());
+    static HDS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<duration>\s*([\d.]+)\s*</duration>").unwrap());
+    // Smooth Streaming ones are often UTF-16; what's looked for is plain ASCII
+    let bytes: Vec<u8> = manifest.iter().copied().filter(|b| *b != 0).collect();
+    let text = String::from_utf8_lossy(&bytes);
+    let number = |c: &regex::Captures, i: usize| c.get(i).and_then(|m| m.as_str().parse::<f64>().ok());
+    let length = if let Some(c) = DASH.captures(&text) {
+        [86400.0, 3600.0, 60.0, 1.0].iter().enumerate().map(|(i, unit)| number(&c, i + 1).unwrap_or(0.0) * unit).sum()
+    } else if let Some(root) = SMOOTH.find(&text) {
+        let scale = SMOOTH_SCALE.captures(root.as_str()).and_then(|c| number(&c, 1)).filter(|s| *s > 0.0);
+        number(&SMOOTH_LENGTH.captures(root.as_str())?, 1)? / scale.unwrap_or(10_000_000.0)
+    } else {
+        number(&HDS.captures(&text)?, 1)?
+    };
+    (length > 0.0).then_some(length)
+}
+
+/// Roughly how big a stream is: the size of a few pieces, times how many there are
+async fn sample_size(url: &str, headers: &[(String, String)], cookie_text: Option<&str>) -> Option<u64> {
+    let client = direct::client().ok()?;
+    let get = |u: &str| client.get(u).headers(direct::headers_for(headers, cookie_text, u)).send();
+    let playlist = get(url).await.ok()?.error_for_status().ok()?.text().await.ok()?;
+    // Live ones have no end, and a list of streams has no pieces
+    if !playlist.contains("#EXT-X-ENDLIST") || playlist.contains("#EXT-X-STREAM-INF") {
+        return None;
+    }
+    let base = url::Url::parse(url).ok()?;
+    let mut pieces: Vec<String> = vec![];
+    for line in playlist.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+        let piece = base.join(line).ok()?.to_string();
+        // Pieces can be parts of one file
+        if pieces.last() != Some(&piece) {
+            pieces.push(piece);
+        }
+    }
+    const SAMPLES: usize = 6;
+    let step = pieces.len().div_ceil(SAMPLES).max(1);
+    // Only the headers are waited for; dropping the answer stops the rest
+    let sizes = futures_util::future::join_all(pieces.iter().skip(step / 2).step_by(step).map(|p| async move {
+        get(p).await.ok()?.error_for_status().ok()?.content_length()
+    }))
+    .await;
+    let sizes: Vec<u64> = sizes.into_iter().flatten().collect();
+    (!sizes.is_empty()).then(|| sizes.iter().sum::<u64>() / sizes.len() as u64 * pieces.len() as u64)
 }
 
 /// What /api/info/ answers for a -J answer to `url` (the same rules as the lookup itself)
@@ -164,7 +246,7 @@ pub fn build(info: &Value, url: &str, start: u64, playing: Option<String>, endle
         best.insert("note".into(), json!(""));
         best.insert("ext".into(), json!(str_of(last, "ext").unwrap_or("")));
         best.insert("height".into(), json!(99999));
-        best.insert("filesize".into(), Value::Null);
+        best.insert("filesize".into(), json!(estimate_size(last, duration)));
         best.insert("type".into(), json!("video"));
         Some(best)
     } else {
@@ -203,7 +285,7 @@ pub fn build(info: &Value, url: &str, start: u64, playing: Option<String>, endle
     let mut all: Vec<Value> = best.into_iter().map(Value::Object).collect();
     all.extend(videos.into_iter().map(Value::Object));
     all.extend(audios);
-    Ok(json!({
+    let mut out = json!({
         "kind": "video",
         "title": info.get("title").cloned().unwrap_or(json!("")),
         "thumbnail": thumbnail.filter(|t| !t.is_null()).unwrap_or(json!("")),
@@ -211,7 +293,11 @@ pub fn build(info: &Value, url: &str, start: u64, playing: Option<String>, endle
         "uploader": info.get("uploader").cloned().unwrap_or(json!("")),
         "webpage_url": url,
         "formats": all,
-    }))
+    });
+    if info.get("is_live") == Some(&json!(true)) {
+        out["live"] = json!(true);
+    }
+    Ok(out)
 }
 
 fn num(v: Option<&Value>) -> Option<f64> {
@@ -487,6 +573,19 @@ mod tests {
         let out = build(&info, "https://x", 1, None, false).unwrap();
         assert_eq!(out["formats"][1]["quality"], "1080p");
         assert_eq!(out["formats"][1]["format_id"], "h1920");
+    }
+
+    #[test]
+    fn lengths_of_streams() {
+        let length = |s: &str| manifest_length(s.as_bytes());
+        assert_eq!(length(r#"<MPD type="static" mediaPresentationDuration="PT1H2M3.5S">"#), Some(3723.5));
+        assert_eq!(length(r#"<MPD mediaPresentationDuration="P0Y">"#), None);
+        assert_eq!(length(r#"<SmoothStreamingMedia MajorVersion="2" Duration="400000000">"#), Some(40.0));
+        assert_eq!(length(r#"<SmoothStreamingMedia TimeScale="1000" Duration="5000"><c d="1"/>"#), Some(5.0));
+        assert_eq!(length("<manifest><duration>40.0</duration>"), Some(40.0));
+        let wide: Vec<u8> = r#"<SmoothStreamingMedia Duration="10000000">"#.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        assert_eq!(manifest_length(&wide), Some(1.0));
+        assert_eq!(length("<html>"), None);
     }
 
     #[test]

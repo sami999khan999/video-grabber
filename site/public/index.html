@@ -8,14 +8,14 @@
   <meta name="theme-color" content="#062430">
   <meta property="og:title" content="Video Grabber: any video, straight to your disk">
   <meta property="og:description" content="Videos, playlists and audio in up to 4K, with a download button right on the video. Windows and Linux.">
-  <meta property="og:image" content="/hero.webp">
+  <meta property="og:image" content="https://video-grabber.prodigycorp.workers.dev/hero.webp">
   <meta property="og:type" content="website">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@1,900&family=Rubik:wght@500;600;700;800;900&family=VT323&display=swap">
-  <link rel="stylesheet" href="/styles.css?v=2">
+  <link rel="stylesheet" href="/styles.css?v=3">
   <script>document.documentElement.classList.add("js")</script>
 </head>
 <body>
@@ -61,174 +61,128 @@
   </nav>
 
   <main>
-    <!-- CH 01: the whole hero is a TV set -->
+    <!-- CH 01: the pitch, and the app's own pile of TVs at work (built by wall.js) -->
     <section id="tune-in" class="hero" data-ch="01">
-      <div class="set">
-        <div class="antenna" aria-hidden="true"><i></i><i></i></div>
-        <div class="bezel">
-          <div class="screen">
-            <div class="screen-copy">
-              <span class="sticker is-yellow tilt">Free &middot; Windows &amp; Linux</span>
-              <h1 class="gold">Any video, straight to your disk.</h1>
-              <p class="lede">Videos, whole playlists and audio from YouTube and 1,800+ sites, in up to 4K.
-                A download button right on the video, every download live on its own TV.</p>
-              <div class="row">
-                <a class="btn is-yellow" id="primary" href="/download/auto">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
-                  <span id="primary-label">Download</span>
-                </a>
-                <a class="btn" id="all-downloads" href="#get">All downloads</a>
-              </div>
-              <p class="meta" id="version-line">&nbsp;</p>
-            </div>
-            <div class="screen-shot">
-              <img src="/hero.webp" width="1600" height="900" alt="The Video Grabber window: a pile of TVs and speakers, each busy TV showing a download's live progress, with the download list on the right">
-            </div>
-          </div>
-          <div class="side" aria-hidden="true">
-            <div class="dial"><small>CH</small><b>01</b></div>
-            <i class="knob is-red"></i>
-            <i class="knob is-teal"></i>
-            <div class="grille"></div>
-          </div>
+      <div class="hero-copy">
+        <h1 class="gold">Any video, straight to your disk.</h1>
+        <p class="lede">Videos, whole playlists and audio from YouTube and 1,800+ sites, in up to 4K. Free for Windows and Linux.</p>
+        <div class="row">
+          <a class="btn is-yellow" id="primary" href="/download/auto">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+            <span id="primary-label">Download</span>
+          </a>
+          <a class="btn" id="all-downloads" href="#get">All downloads</a>
         </div>
-        <div class="feet" aria-hidden="true"><i></i><i></i></div>
+        <p class="meta" id="version-line">&nbsp;</p>
       </div>
+      <div class="pile" id="pile" role="img" aria-label="A pile of TVs, each showing a video being downloaded"></div>
     </section>
 
-    <!-- A live news ticker -->
-    <div class="ticker" aria-label="Highlights">
-      <span class="live">Live</span>
-      <div class="ticker-track">
-        <div class="ticker-run">
-          <span>Up to 4K or MP3</span><span>Whole playlists &amp; Mixes</span><span>A button on every video</span><span>Several connections at once</span><span>Download overnight</span><span>No account, no tracking</span>
-        </div>
-        <div class="ticker-run" aria-hidden="true">
-          <span>Up to 4K or MP3</span><span>Whole playlists &amp; Mixes</span><span>A button on every video</span><span>Several connections at once</span><span>Download overnight</span><span>No account, no tracking</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- CH 02: features as a wall of TVs -->
+    <!-- CH 02: features, each shown on its own TV -->
     <section id="wall" class="wall" data-ch="02">
-      <div class="section-head">
-        <span class="sticker is-teal">CH 02</span>
-        <h2 class="gold">Everything on the wall</h2>
-      </div>
+      <h2 class="gold">Everything on the wall</h2>
       <div class="tvs">
-        <article class="tv is-cream span-2">
-          <div class="tv-screen">
-            <span class="sticker is-yellow">Any quality</span>
-            <h3>4K, 1080p, or just the audio</h3>
-            <p>Pick a quality and it merges the best video and sound for you. Or keep only the song, as MP3 or M4A.</p>
+        <article class="tv is-cream big">
+          <div class="tv-screen" id="quality">
+            <div class="pic">
+              <canvas width="960" height="600" aria-hidden="true"></canvas>
+              <div class="chips" role="group" aria-label="Try a quality">
+                <button type="button" data-width="44">360p</button>
+                <button type="button" data-width="190">1080p</button>
+                <button type="button" data-width="960">4K</button>
+                <button type="button" data-width="0">MP3</button>
+              </div>
+            </div>
           </div>
-          <div class="tv-foot"><i></i><i></i></div>
-        </article>
-        <div class="speaker" aria-hidden="true"><i></i><i></i></div>
-        <article class="tv is-red">
-          <div class="tv-screen">
-            <span class="sticker is-teal">Playlists</span>
-            <h3>Whole playlists and Mixes</h3>
-            <p>Tick the videos you want or grab them all. Endless Mixes load page by page.</p>
+          <div class="tv-label">
+            <div><h3>4K, 1080p, or just the audio</h3><p>Pick a quality and it merges the best video and sound for you. Or keep only the song.</p></div>
+            <span class="knobs" aria-hidden="true"><i></i><i></i></span>
           </div>
-          <div class="tv-foot"><i></i><i></i></div>
         </article>
-        <article class="tv is-teal">
-          <div class="tv-screen">
-            <span class="sticker is-pink">On the video</span>
-            <h3>A button on every video</h3>
-            <p>With the extension, a small button sits on any playing video. Click it for the qualities.</p>
-          </div>
-          <div class="tv-foot"><i></i><i></i></div>
-        </article>
-        <article class="tv is-lime span-2">
-          <div class="tv-screen">
-            <span class="sticker is-lime">Fast</span>
-            <h3>Several connections at once</h3>
-            <p>Big files come down in parallel pieces. Pause, resume, and pick up after a restart where you left off.</p>
-          </div>
-          <div class="tv-foot"><i></i><i></i></div>
-        </article>
-        <article class="tv is-pink span-2">
-          <div class="tv-screen">
-            <span class="sticker is-violet">Scheduler</span>
-            <h3>Overnight and on a budget</h3>
-            <p>Start downloads at a set time, cap the speed, and let it work while you sleep.</p>
-          </div>
-          <div class="tv-foot"><i></i><i></i></div>
-        </article>
-        <div class="speaker" aria-hidden="true"><i></i><i></i></div>
+
         <article class="tv is-grey">
-          <div class="tv-screen">
-            <span class="sticker is-dark">Private</span>
-            <h3>Runs on your computer</h3>
-            <p>No account, no cloud, no tracking. Straight from the site to your disk.</p>
+          <div class="tv-screen" aria-hidden="true"><div class="pic picks">
+            <i data-scene="sunset"></i><i data-scene="city"></i><i data-scene="sea"></i><i data-scene="planet"></i><i data-scene="forest"></i><i data-scene="sunset"></i>
+          </div></div>
+          <div class="tv-label">
+            <div><h3>Whole playlists and Mixes</h3><p>Tick the videos you want, or grab them all.</p></div>
           </div>
-          <div class="tv-foot"><i></i><i></i></div>
+        </article>
+
+        <article class="tv is-teal">
+          <div class="tv-screen" id="zap" aria-hidden="true"><div class="pic"><div class="layer card" style="background:#ff3d3d"><b>YouTube</b><small>CH 01</small></div></div></div>
+          <div class="tv-label">
+            <div><h3>1,800+ sites</h3><p>And with the extension, most others that play a video.</p></div>
+          </div>
+        </article>
+
+        <article class="tv is-dark">
+          <div class="tv-screen" aria-hidden="true"><div class="pic lanes"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+          <div class="tv-label">
+            <div><h3>Several connections at once</h3><p>Big files arrive in parallel pieces. Pause and resume any time.</p></div>
+          </div>
+        </article>
+
+        <article class="tv is-cream">
+          <div class="tv-screen" id="night" aria-hidden="true"><div class="pic night" data-scene="city"><b>02:00</b><span><i></i></span></div></div>
+          <div class="tv-label">
+            <div><h3>Downloads while you sleep</h3><p>Set the hours and a speed limit, and leave it running.</p></div>
+          </div>
+        </article>
+
+        <article class="tv is-grey">
+          <div class="tv-screen" aria-hidden="true"><div class="pic direct">
+            <svg viewBox="0 0 320 180">
+              <path class="wire" d="M112 90h96"/>
+              <rect x="34" y="58" width="78" height="64" rx="12" fill="#ff5fa2"/><path d="M64 76v28l24-14z" fill="#08090b"/>
+              <rect x="208" y="58" width="78" height="64" rx="12" fill="#b6f400"/><path d="M247 72v24M236 86l11 11 11-11M232 109h30" fill="none" stroke="#08090b" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div></div>
+          <div class="tv-label">
+            <div><h3>Nothing in between</h3><p>From the site to your disk. No account, no tracking.</p></div>
+          </div>
         </article>
       </div>
     </section>
 
-    <!-- CH 03: how it works, as a program guide -->
+    <!-- CH 03: how it works -->
     <section id="guide" class="guide" data-ch="03">
-      <div class="section-head">
-        <span class="sticker is-pink">CH 03</span>
-        <h2 class="gold">Tonight's guide</h2>
-      </div>
+      <h2 class="gold">On air in three steps</h2>
       <div class="guide-grid">
-        <ol class="listing">
-          <li>
-            <span class="slot">01:00</span>
-            <div><h3>Install the app</h3><p>It sits in the tray, starts with your computer and fetches its own tools on first start.</p></div>
-            <span class="sticker is-lime">Now</span>
-          </li>
-          <li>
-            <span class="slot">01:05</span>
-            <div><h3>Add the browser extension</h3><p>For Chrome, Edge, Brave or Firefox. It starts the app when it isn't running.</p></div>
-            <span class="sticker is-yellow">Next</span>
-          </li>
-          <li>
-            <span class="slot">01:06</span>
-            <div><h3>Click Download on any video</h3><p>Or paste a link into the app. Links you copy get offered too.</p></div>
-            <span class="sticker">Later</span>
-          </li>
+        <ol class="steps">
+          <li><h3>Install the app</h3><p>It sits in the tray and fetches its own tools on first start.</p></li>
+          <li><h3>Add the browser extension</h3><p>For Chrome, Edge, Brave or Firefox. It starts the app when it isn't running.</p></li>
+          <li><h3>Click Download on any video</h3><p>Or paste a link into the app. Links you copy get offered too.</p></li>
         </ol>
 
-        <!-- The button on a video, drawn rather than screenshotted -->
-        <figure class="player" aria-label="The download button on a playing video, with its quality menu open">
-          <div class="player-screen">
-            <div class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <!-- The button on a video, drawn rather than screenshotted; wall.js plays it -->
+        <figure class="player" id="demo" data-step="2" aria-label="The download button on a playing video: click it, pick a quality, and the video is queued">
+          <div class="player-screen" data-scene="sea">
             <div class="ov-pill"><span>Download</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></div>
             <div class="ov-menu">
-              <div class="ov-head"><b>Late Night Transmissions (3)</b><small>From Late Night Transmissions</small></div>
-              <div class="ov-seg"><span class="on">This video</span><span>All 24</span></div>
+              <div class="ov-head"><b>Slow Boat</b><small>Pick a quality</small></div>
               <div class="ov-presets">
                 <span><b>Best</b><small>Highest quality</small></span>
-                <span><b>1080p</b><small>Full HD</small></span>
+                <span class="pick"><b>1080p</b><small>Full HD</small></span>
                 <span><b>720p</b><small>HD, smaller</small></span>
                 <span><b>MP3</b><small>Audio only</small></span>
               </div>
+              <div class="ov-done"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Queued</div>
             </div>
+            <svg class="cursor" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2v17l4.5-4 3 6.5 3-1.4-3-6.3H18z"/></svg>
           </div>
           <div class="player-bar" aria-hidden="true"><i class="play"></i><i class="track"><i></i></i></div>
-          <figcaption>The button on a playing video, inside a playlist</figcaption>
         </figure>
       </div>
 
       <figure class="feature">
-        <div class="feature-frame">
-          <span class="sticker is-red tilt">Late show</span>
-          <img src="/playlist.webp" width="1400" height="788" loading="lazy" alt="Picking videos from a playlist in Video Grabber, with quality chips from Best and 4K down to MP3">
-        </div>
+        <img src="/hero.webp" width="1600" height="900" loading="lazy" alt="The Video Grabber window: the TV wall on the left, the list of running downloads on the right">
       </figure>
     </section>
 
     <!-- CH 04: the tuner -->
     <section id="get" class="get" data-ch="04">
-      <div class="section-head">
-        <span class="sticker is-lime">CH 04</span>
-        <h2 class="gold">Pick your channel</h2>
-      </div>
+      <h2 class="gold">Pick your channel</h2>
       <p class="sub" id="release-line">The desktop app, the browser extension, or the server for your own machine.</p>
 
       <div class="tuner">
@@ -316,10 +270,7 @@
 
     <!-- CH 05: help, as a teletext page -->
     <section id="help" class="help" data-ch="05">
-      <div class="section-head">
-        <span class="sticker is-violet">CH 05</span>
-        <h2 class="gold">Help pages</h2>
-      </div>
+      <h2 class="gold">Help pages</h2>
       <div class="teletext">
         <div class="ttx-top"><span>P100</span><span>VIDEO GRABBER</span><span id="ttx-clock">00:00:00</span></div>
         <div class="ttx-band"><span>HELP</span><small>Pick a question</small></div>
@@ -358,6 +309,7 @@
     </div>
   </footer>
 
-  <script src="/app.js?v=2" defer></script>
+  <script src="/app.js?v=3" defer></script>
+  <script src="/wall.js?v=3" defer></script>
 </body>
 </html>

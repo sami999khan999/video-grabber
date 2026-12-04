@@ -85,23 +85,18 @@ pub fn spawn(manager: Arc<Manager>) {
             let s = manager.settings.get().schedule;
             let windowed = s.enabled && s.scope == "queue";
             let inside = !windowed || in_window(&s, Local::now());
-            if windowed {
-                match was_in {
-                    Some(true) if !inside => {
-                        // The window closed: stop what runs, to pick it up next time
-                        for id in manager.running_ids() {
-                            if manager.get(&id).is_some_and(|j| !j.priority) {
-                                manager.pause(&id);
-                                auto_paused.insert(id);
-                            }
-                        }
+            if inside {
+                // The window opened, or the scheduler was switched off
+                for id in auto_paused.drain() {
+                    manager.resume(&id);
+                }
+            } else if was_in == Some(true) {
+                // The window closed: stop what runs, to pick it up next time
+                for id in manager.running_ids() {
+                    if manager.get(&id).is_some_and(|j| !j.priority) {
+                        manager.pause(&id);
+                        auto_paused.insert(id);
                     }
-                    Some(false) if inside => {
-                        for id in auto_paused.drain() {
-                            manager.resume(&id);
-                        }
-                    }
-                    _ => {}
                 }
             }
             was_in = Some(inside);
