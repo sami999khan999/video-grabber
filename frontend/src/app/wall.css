@@ -17,6 +17,8 @@
   --sky-1: #062430;
   --sky-2: #0b4a57;
   --outline: 2.5px solid var(--ink);
+  --font-ui: "Rubik Variable";
+  --font-title: "Playfair Display Variable";
 }
 
 html,
