@@ -214,6 +214,52 @@ var VG = (() => {
     return res.status === 204 ? null : res.json();
   };
 
+  // --- lookups -----------------------------------------------------------------------
+  // What the server found at a link, kept a while: the popup and the Download button opened
+  // again show it at once instead of asking the server (and the site) all over. A link it
+  // couldn't read is kept for less. Session storage: gone when the browser closes.
+  const INFO_KEPT_MS = 10 * 60 * 1000;
+  const INFO_FAILED_MS = 2 * 60 * 1000;
+  const INFO_PREFIX = "info:";
+
+  /** Drop the lookups that are past their time (now and then, not on every one) */
+  let infoTidied = 0;
+  const tidyInfo = async () => {
+    if (Date.now() - infoTidied < 60_000) return;
+    infoTidied = Date.now();
+    const all = await chrome.storage.session.get(null);
+    const old = Object.keys(all).filter((k) => k.startsWith(INFO_PREFIX) && Date.now() - (all[k]?.at || 0) > INFO_KEPT_MS);
+    if (old.length) await chrome.storage.session.remove(old);
+  };
+
+  /**
+   * Look a link up on the server (POST /info/), or take the answer it gave a moment ago.
+   * The login sent along isn't part of what's looked up; `fresh` asks again regardless.
+   */
+  const info = async (body, { fresh = false } = {}) => {
+    const { server } = await getSettings();
+    const key = INFO_PREFIX + JSON.stringify([server, body.url, body.start || 0, body.headers?.Referer || ""]);
+    if (!fresh) {
+      const kept = (await chrome.storage.session.get(key).catch(() => ({})))[key];
+      if (kept && Date.now() - kept.at < (kept.error ? INFO_FAILED_MS : INFO_KEPT_MS)) {
+        if (kept.error) throw new Error(kept.error);
+        return kept.source;
+      }
+    }
+    let source;
+    try {
+      source = await api("/info/", { method: "POST", body });
+    } catch (err) {
+      // Nothing is learned about the link while the server is away
+      if (!err.offline) chrome.storage.session.set({ [key]: { at: Date.now(), error: err.message } }).catch(() => {});
+      throw err;
+    }
+    // A huge playlist may not fit: then it's simply asked for again next time
+    await chrome.storage.session.set({ [key]: { at: Date.now(), source } }).catch(() => {});
+    tidyInfo().catch(() => {});
+    return source;
+  };
+
   const ACTIVE = ["queued", "starting", "downloading", "processing", "merging", "paused"];
   const isActive = (job) => ACTIVE.includes(job.status);
   /** A live stream being recorded: it can't be paused, only stopped and saved */
@@ -293,7 +339,7 @@ var VG = (() => {
     YOUTUBE, hasYouTube, requestYouTube, YOUTUBE_LOGIN_COOKIES, syncYouTubeLogin, timeAgo,
     ALL_SITES, hasAllSites, requestAllSites, mediaKey, pageKey, detectedMedia, tidyMedia, cookieTextFor,
     runCommand, NATIVE_HOST, startApp, isLocal, serverStatus, isDesktop, hasFeature, toCookieText,
-    DEFAULTS, getSettings, normalizeServer, hasAccess, requestAccess, api,
+    DEFAULTS, getSettings, normalizeServer, hasAccess, requestAccess, api, info,
     isActive, canPause, isRecording, byPriority, isYouTube, freshYouTubeLogin, formatBytes, formatDuration, PRESETS,
   };
 })();

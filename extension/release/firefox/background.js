@@ -52,7 +52,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     let source;
     try {
       // Playlist links queue every video in them
-      source = await VG.api("/info/", { method: "POST", body: { url, cookies } });
+      source = await VG.info({ url, cookies });
       items = source.kind === "playlist"
         ? source.entries.map((e) => ({ url: e.url, format_id: formatId, label, title: e.title, thumbnail: e.thumbnail, group: source.title }))
         : [{ url: source.webpage_url, format_id: formatId, label, title: source.title, thumbnail: source.thumbnail, cookies }];
@@ -286,7 +286,7 @@ async function checkMaybes(tabId) {
     maybes.map(async (m) => {
       try {
         const cookies = await VG.cookieTextFor([m.pageUrl, m.url]);
-        const { kind, formats } = await VG.api("/info/", { method: "POST", body: { url: m.url, headers: m.headers, cookies } });
+        const { kind, formats } = await VG.info({ url: m.url, headers: m.headers, cookies });
         kinds.set(m.url, kind === "video" && formats?.length ? "stream" : "no");
       } catch (err) {
         if (!err.offline) kinds.set(m.url, "no");
@@ -365,9 +365,9 @@ chrome.runtime.onMessage.addListener((message, _sender, reply) => {
 const overlayKey = (tabId) => `overlay:${tabId}`;
 
 /** Look up what a player plays: the link of a hover preview, or else the frame's page (an embedded player), the tab's page, then the stream seen. */
-async function overlayInfo({ pageUrl, frameUrl, linkUrl, player }, tab) {
+async function overlayInfo({ pageUrl, frameUrl, linkUrl, player, fresh = false }, tab) {
   // Looked up alongside, so a site the server can't read doesn't take twice as long
-  const seen = linkUrl ? Promise.resolve(null) : playingSource(tab, player).catch(() => null);
+  const seen = linkUrl ? Promise.resolve(null) : playingSource(tab, player, fresh).catch(() => null);
   // A frame can't see the address of the page around it; the tab can
   const candidates = [...new Set((linkUrl ? [linkUrl] : [frameUrl, pageUrl || tab.url]).filter((u) => /^https?:/.test(u || "")))];
   let lastError = null;
@@ -375,7 +375,7 @@ async function overlayInfo({ pageUrl, frameUrl, linkUrl, player }, tab) {
     try {
       if (VG.isYouTube(url)) await VG.freshYouTubeLogin();
       const cookies = await VG.cookieTextFor([url]);
-      const source = await VG.api("/info/", { method: "POST", body: { url, cookies } });
+      const source = await VG.info({ url, cookies }, { fresh });
       await chrome.storage.session.set({ [overlayKey(tab.id)]: { source, cookies } });
       return { ok: true, source };
     } catch (err) {
@@ -393,7 +393,7 @@ async function overlayInfo({ pageUrl, frameUrl, linkUrl, player }, tab) {
 }
 
 /** The streams and files the tab was seen playing, one entry per quality; the player's own come first */
-async function playingSource(tab, player) {
+async function playingSource(tab, player, fresh = false) {
   await checkMaybes(tab.id);
   const media = (await VG.detectedMedia(tab.id)).sort((a, b) => (a.kind === "file") - (b.kind === "file")).slice(0, 6);
   const found = await Promise.all(
@@ -401,7 +401,7 @@ async function playingSource(tab, player) {
       if (m.kind === "file") return { m, formats: [], duration: 0 };
       try {
         const cookies = await VG.cookieTextFor([m.pageUrl, m.url]);
-        const { formats = [], duration = 0, live = false } = await VG.api("/info/", { method: "POST", body: { url: m.url, headers: m.headers, cookies } });
+        const { formats = [], duration = 0, live = false } = await VG.info({ url: m.url, headers: m.headers, cookies }, { fresh });
         return { m, formats, duration, live };
       } catch {
         return { m, formats: [], duration: 0 };

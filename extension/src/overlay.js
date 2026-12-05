@@ -456,15 +456,16 @@
     unmount();
   }
 
-  async function lookUp() {
+  /** `fresh` (Try again) asks the server again instead of taking what it said a moment ago */
+  async function lookUp(fresh = false) {
     show(header(document.title || "This video"), el("div", { class: "body" }, state("busy", "Finding the qualities\u2026")));
-    const reply = await send({ type: "overlay-info", frameUrl: location.href, pageUrl: window.top === window ? location.href : null, linkUrl: previewLink(video)?.href, player: { width: video?.videoWidth, height: video?.videoHeight, duration: video?.duration, live: video?.duration === Infinity } });
+    const reply = await send({ type: "overlay-info", fresh, frameUrl: location.href, pageUrl: window.top === window ? location.href : null, linkUrl: previewLink(video)?.href, player: { width: video?.videoWidth, height: video?.videoHeight, duration: video?.duration, live: video?.duration === Infinity } });
     if (!menuOpen) return;
     if (!reply?.ok) {
       const text = reply?.offline ? "Video Grabber isn't running. Start it, then try again." : reply?.error || "No video found here.";
       return show(
         header(document.title || "This video"),
-        el("div", { class: "body" }, state("err", text, el("button", { class: "retry", type: "button", onclick: lookUp }, "Try again"))),
+        el("div", { class: "body" }, state("err", text, el("button", { class: "retry", type: "button", onclick: () => lookUp(true) }, "Try again"))),
         footer(),
       );
     }
