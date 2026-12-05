@@ -118,25 +118,10 @@ export function Player({ track, picks, list, onTrack, onPlaying, hidden, onError
 
   useEffect(() => onPlaying(playing), [playing, onPlaying]);
 
-  // WebKitGTK sometimes goes on waiting with everything loaded; pausing for a moment frees it.
-  // Only once it has been stuck a while, and seldom: on a busy computer the film is just catching up,
-  // and pausing it again and again would keep it from ever playing
-  const nudged = useRef(0);
-  useEffect(() => {
-    if (!waiting || !playing) return;
-    let stuck = 0;
-    const timer = setInterval(() => {
-      const el = media.current;
-      if (!el || el.seeking || el.readyState !== 2) return void (stuck = 0);
-      const loaded = [...Array(el.buffered.length).keys()].some((i) => el.buffered.start(i) <= el.currentTime && el.buffered.end(i) > el.currentTime + 1);
-      if (!loaded || ++stuck < 3 || Date.now() - nudged.current < 8000) return;
-      nudged.current = Date.now();
-      stuck = 0;
-      el.pause();
-      setTimeout(() => el.play().catch(() => undefined), 150);
-    }, 700);
-    return () => clearInterval(timer);
-  }, [waiting, playing]);
+  // WebKitGTK says "waiting" after any seek made while it is still reading the file in, and never takes
+  // it back (readyState stays at HAVE_CURRENT_DATA) although the film plays on. So waiting is only
+  // believed while the clock stands still: once it moves, the film is playing, whatever WebKit says
+  const waitedAt = useRef(-1);
 
   const toggle = () => {
     const el = media.current;
@@ -315,14 +300,22 @@ export function Player({ track, picks, list, onTrack, onPlaying, hidden, onError
                   setPlaying(false);
                   setTime(e.currentTarget.currentTime);
                 }}
-                onWaiting={() => setWaiting(true)}
+                onWaiting={(e) => {
+                  waitedAt.current = e.currentTarget.currentTime;
+                  setWaiting(true);
+                }}
+                onSeeked={(e) => {
+                  if (waitedAt.current >= 0) waitedAt.current = e.currentTarget.currentTime;
+                }}
                 onPlaying={() => {
+                  waitedAt.current = -1;
                   setWaiting(false);
                   setFailed(null);
                 }}
                 onLoadStart={() => {
                   setTime(0);
                   setLength(0);
+                  waitedAt.current = 0;
                   setWaiting(true);
                 }}
                 onLoadedMetadata={(e) => {
@@ -331,10 +324,17 @@ export function Player({ track, picks, list, onTrack, onPlaying, hidden, onError
                   const left = !music && key ? recall().at?.[key] : 0;
                   if (left && left < el.duration - 15) el.currentTime = left;
                 }}
-                onCanPlay={() => setWaiting(false)}
+                onCanPlay={() => {
+                  waitedAt.current = -1;
+                  setWaiting(false);
+                }}
                 onDurationChange={(e) => setLength(e.currentTarget.duration)}
                 onTimeUpdate={(e) => {
                   const el = e.currentTarget;
+                  if (waitedAt.current >= 0 && !el.paused && !el.seeking && el.currentTime !== waitedAt.current) {
+                    waitedAt.current = -1;
+                    setWaiting(false);
+                  }
                   // Every few seconds is often enough for where a long video was left
                   const five = Math.floor(el.currentTime / 5);
                   if (!music && key && el.duration > 300 && five !== keptAt.current) {
