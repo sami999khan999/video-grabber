@@ -624,15 +624,24 @@ button.pp-tv {
   position: absolute;
   inset: -90px;
   background: url("./static.png");
-  animation: pp-snow 0.4s step-end infinite;
+  animation: pp-snow 0.5s step-end infinite;
   will-change: transform;
 }
 
+/* Twelve places, flipped this way and that, 24 a second: reads as snow, not as a tile jumping */
 @keyframes pp-snow {
   0% { transform: translate(0, 0); }
-  25% { transform: translate(-60px, 40px); }
-  50% { transform: translate(50px, -70px); }
-  75% { transform: translate(-85px, -30px); }
+  8.333% { transform: translate(-61px, 37px) scale(-1, 1); }
+  16.667% { transform: translate(47px, -73px) scale(1, -1); }
+  25% { transform: translate(-83px, -29px) scale(-1, -1); }
+  33.333% { transform: translate(71px, 53px); }
+  41.667% { transform: translate(-17px, -59px) scale(-1, 1); }
+  50% { transform: translate(29px, 79px) scale(1, -1); }
+  58.333% { transform: translate(-43px, 11px) scale(-1, -1); }
+  66.667% { transform: translate(83px, -13px); }
+  75% { transform: translate(-71px, 67px) scale(-1, 1); }
+  83.333% { transform: translate(13px, -37px) scale(1, -1); }
+  91.667% { transform: translate(59px, 23px) scale(-1, -1); }
 }
 
 .pp-bars {
