@@ -118,14 +118,20 @@ export function Player({ track, picks, list, onTrack, onPlaying, hidden, onError
 
   useEffect(() => onPlaying(playing), [playing, onPlaying]);
 
-  // WebKitGTK sometimes goes on waiting with everything loaded; pausing for a moment frees it
+  // WebKitGTK sometimes goes on waiting with everything loaded; pausing for a moment frees it.
+  // Only once it has been stuck a while, and seldom: on a busy computer the film is just catching up,
+  // and pausing it again and again would keep it from ever playing
+  const nudged = useRef(0);
   useEffect(() => {
     if (!waiting || !playing) return;
+    let stuck = 0;
     const timer = setInterval(() => {
       const el = media.current;
-      if (!el || el.seeking || el.readyState !== 2) return;
+      if (!el || el.seeking || el.readyState !== 2) return void (stuck = 0);
       const loaded = [...Array(el.buffered.length).keys()].some((i) => el.buffered.start(i) <= el.currentTime && el.buffered.end(i) > el.currentTime + 1);
-      if (!loaded) return;
+      if (!loaded || ++stuck < 3 || Date.now() - nudged.current < 8000) return;
+      nudged.current = Date.now();
+      stuck = 0;
       el.pause();
       setTimeout(() => el.play().catch(() => undefined), 150);
     }, 700);
