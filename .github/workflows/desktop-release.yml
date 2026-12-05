@@ -54,7 +54,7 @@ jobs:
             gh release create "$TAG" --verify-tag --latest=false --title "Video Grabber desktop ${TAG#desktop-v}" --notes "$(cat <<'EOF'
           The Video Grabber desktop app: the same TV wall and API as the Docker server, running natively, with a tray icon, notifications, a download button on videos (with the browser extension), multi-connection downloads, a scheduler and a clipboard watch.
 
-          **Windows:** `Video Grabber_*_x64-setup.exe` (no admin needed) or the `.msi`. The installers aren't code-signed yet, so SmartScreen may warn: More info → Run anyway.
+          **Windows:** `Video Grabber_*_x64-setup.exe` (no admin needed) or the `.msi`. The installers aren't code-signed yet, so SmartScreen may warn: More info → Run anyway. Windows 11 with Smart App Control turned on blocks unsigned apps outright; until the installers are signed, it has to be switched off (Windows Security → App & browser control → Smart App Control) to install.
           **Linux:** the `.AppImage` (make it executable; it updates itself) or the `.deb` (Debian, Ubuntu, Mint).
           **Browser extension:** the `video-grabber-extension-*.zip` files (Chrome/Edge/Brave: unzip, then Load unpacked; Firefox: Load Temporary Add-on).
 

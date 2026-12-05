@@ -102,7 +102,9 @@ checksums), then keeps yt-dlp up to date every day. On top of what the Docker se
 > [!NOTE]
 > The app uses port **7845**, like the container. Stop the container first (`docker compose down`),
 > or the app tells you the port is taken. The Windows installers aren't code-signed yet, so
-> SmartScreen may warn: **More info → Run anyway**.
+> SmartScreen may warn: **More info → Run anyway**. Windows 11 with Smart App Control on blocks
+> unsigned apps outright; until the installers are signed it has to be switched off
+> (Windows Security → App & browser control → Smart App Control) to install.
 
 Settings and the download list live in `~/.local/share/video-grabber` on Linux and
 `%APPDATA%\video-grabber` on Windows. Linux needs WebKitGTK 4.1 (preinstalled on most desktops;

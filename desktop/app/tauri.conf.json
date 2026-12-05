@@ -21,6 +21,8 @@
       "msi"
     ],
     "category": "Utility",
+    "publisher": "Video Grabber",
+    "copyright": "© 2026 Video Grabber",
     "shortDescription": "Download videos, playlists and files",
     "longDescription": "Video Grabber downloads videos and playlists from YouTube and about 1,800 other sites, plus ordinary files over several connections. It lives in the tray and works with the Video Grabber browser extension.",
     "homepage": "https://github.com/sami999khan999/video-grabber",
