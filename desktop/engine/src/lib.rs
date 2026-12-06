@@ -5,6 +5,7 @@ pub mod api;
 pub mod config;
 pub mod cookies;
 pub mod direct;
+pub mod extension;
 pub mod files;
 pub mod info;
 pub mod jobs;

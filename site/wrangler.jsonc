@@ -9,7 +9,7 @@
     "binding": "ASSETS",
     "not_found_handling": "404-page",
     // The page itself is static; these are answered by the worker
-    "run_worker_first": ["/api/*", "/download/*", "/updates/*", "/stats", "/stats/*"]
+    "run_worker_first": ["/api/*", "/download/*", "/updates/*", "/stats", "/stats/*", "/extension"]
   },
   "vars": {
     "GITHUB_REPO": "sami999khan999/video-grabber",

@@ -18,7 +18,7 @@ use serde_json::{json, Map, Value};
 
 use crate::jobs::{Manager, NewJob, FINISHED};
 use crate::settings::Store;
-use crate::{config, cookies, files, info, organize, thumbs, tools, util, web, ytdlp};
+use crate::{config, cookies, extension, files, info, organize, thumbs, tools, util, web, ytdlp};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const FEATURES: [&str; 5] = ["direct", "reveal", "schedule", "folders", "catch"];
@@ -166,6 +166,8 @@ async fn status(State(st): State<AppState>) -> Response {
         "features": FEATURES,
         "saves_to_disk": true,
         "tools_ready": tools::ready(),
+        // The page offers the extension until one has been in touch
+        "extension_seen": extension::seen_at().is_some(),
     }))
     .into_response()
 }
@@ -540,6 +542,32 @@ async fn app_show(State(st): State<AppState>, data: Data) -> Response {
     Json(json!({"ok": true})).into_response()
 }
 
+/// Whether the browser extension has been in touch, and when
+async fn extension_get() -> Response {
+    let seen_at = extension::seen_at();
+    Json(json!({"seen": seen_at.is_some(), "seen_at": seen_at})).into_response()
+}
+
+/// The extension says hello when the browser starts or it's installed
+async fn extension_hello() -> Response {
+    extension::note();
+    Json(json!({"ok": true})).into_response()
+}
+
+/// The website's signed link to get the extension; `open` opens it in the browser here
+async fn extension_link(data: Data) -> Response {
+    match extension::link("desktop").await {
+        Ok(url) => {
+            let opened = data.get("open") == Some(&Value::Bool(true)) && {
+                let target = url.clone();
+                matches!(tokio::task::spawn_blocking(move || util::open(target)).await, Ok(Ok(())))
+            };
+            Json(json!({"url": url, "opened": opened})).into_response()
+        }
+        Err(message) => err(StatusCode::BAD_GATEWAY, message),
+    }
+}
+
 /// The player's full screen. WebKitGTK crashes when the page asks for it itself
 async fn app_fullscreen(State(st): State<AppState>, data: Data) -> Response {
     st.hooks.fullscreen(data.get("on") == Some(&Value::Bool(true)));
@@ -658,6 +686,9 @@ async fn guard(req: Request, next: Next) -> Response {
         if origin == "null" && req.method() != Method::GET {
             return err(StatusCode::FORBIDDEN, "Only Video Grabber and its browser extension may use this.");
         }
+        if EXTENSION_ORIGIN.is_match(origin) {
+            extension::note();
+        }
     }
     let preflight = req.method() == Method::OPTIONS && req.headers().contains_key(header::ACCESS_CONTROL_REQUEST_METHOD);
     let mut res = if preflight {
@@ -721,6 +752,9 @@ pub fn router(state: AppState) -> Router {
         .route("/tools/", get(tools_get))
         .route("/tools/install/", post(tools_install))
         .route("/tools/update/", post(tools_update))
+        .route("/extension/", get(extension_get))
+        .route("/extension/hello/", post(extension_hello))
+        .route("/extension/link/", post(extension_link))
         .method_not_allowed_fallback(method_not_allowed)
         .fallback(api_fallback)
         .with_state(state);

@@ -8,6 +8,8 @@ with static assets. Live at https://video-grabber.prodigycorp.workers.dev.
 | `/` | The page (`public/`) |
 | `/api/latest` | The newest desktop release: version, notes, date, download links |
 | `/download/<what>` | Redirect to the file on GitHub: `windows`, `windows-msi`, `linux`, `linux-deb`, `chrome`, `firefox`, or `auto` (by the visitor's system) |
+| `/extension` | The extension's page; `?key=…` from the app's signed link unlocks its downloads |
+| `/api/extension/link` | A signed link to `/extension`, asked for by the app and the Docker server |
 | `/stats` | Download counts and the emails people left (password: the `STATS_PASSWORD` secret) |
 | `/updates/latest.json` | The update feed the desktop app asks first (GitHub's copy is the fallback) |
 
@@ -27,6 +29,19 @@ which stops the app's check before it reaches GitHub; the download buttons keep 
 back to `"0"` to resume.
 
 ## Counts and emails
+
+The browser extension is handed out only through the app. The app (or the Docker server) asks
+`POST /api/extension/link` for a link signed with the `EXTENSION_KEY` secret and opens it;
+`/extension?key=…` turns the key into a `vg_ext` cookie for 30 minutes, and `/download/chrome` and
+`/download/firefox` need that cookie (without it they go to `/extension`, which says to get the
+app). Set the secret once: `npx wrangler secret put EXTENSION_KEY` (any long random text, e.g.
+`openssl rand -base64 32`). Locally: `npx wrangler dev --var EXTENSION_KEY:anything`, and point
+the app at it with `VG_SITE=http://localhost:8787`.
+
+Every other download needs an email first. The page asks for it, and saving it sets a `vg_email` cookie.
+Without that cookie, `/download/<what>` sends the visitor back to `/?get=<what>`, which asks.
+The files stay public on GitHub Releases, so this only stops people skipping the question on the
+site.
 
 They are in the D1 database `video-grabber`. After adding a file to `migrations/`:
 `npx wrangler d1 migrations apply video-grabber --remote`. To change the `/stats` password:

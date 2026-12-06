@@ -329,6 +329,12 @@ async function scheduleYouTubeSync() {
   }
 }
 
+// Tell Video Grabber the extension is here, so it stops offering it
+const sayHello = () =>
+  VG.api("/extension/hello/", { method: "POST", body: { version: chrome.runtime.getManifest().version }, autoStart: false }).catch(() => {});
+chrome.runtime.onStartup.addListener(sayHello);
+chrome.runtime.onInstalled.addListener(sayHello);
+
 chrome.runtime.onStartup.addListener(scheduleYouTubeSync);
 chrome.runtime.onInstalled.addListener(async () => {
   await scheduleYouTubeSync();

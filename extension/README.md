@@ -56,6 +56,10 @@ You need the [desktop app](../README.md#%EF%B8%8F-desktop-app) or a running serv
 docker run -d -p 7845:7845 -v video-grabber-data:/data sami999/video-grabber
 ```
 
+The easy way: the app offers the extension the first time it opens (so does the Docker server's
+page). **Get the extension** opens its download page on the website through a signed link, good
+for 30 minutes; the website hands out the zips only that way.
+
 The release folders (and the zips on the desktop releases) are the same for both. The Chrome build
 has a fixed extension ID (`lkfbocjngekkiecahfipagdlajbggeab`), which the desktop app needs to let it
 start the app. Moving from 1.x, Chrome sees 2.0 as a new extension, so its settings start fresh.

@@ -123,6 +123,8 @@ export interface StationStatus {
   saves_to_disk?: boolean;
   /** yt-dlp, ffmpeg and deno are there */
   tools_ready?: boolean;
+  /** The browser extension has been in touch (older servers leave it out) */
+  extension_seen?: boolean;
 }
 
 export const isDesktop = (status?: StationStatus | null) => status?.app === "desktop";
@@ -277,6 +279,16 @@ export const videoApi = {
   },
   deleteCookies: () =>
     request<{ cookies: StationStatus["cookies"] }>("/cookies/", { method: "DELETE" }, "Failed to remove cookies."),
+
+  extension: () =>
+    request<{ seen: boolean; seen_at: number | null }>("/extension/", { method: "GET" }, "Couldn't check for the extension."),
+  /** The website's signed link to get the extension; `open` has the desktop app open it in the browser */
+  extensionLink: (open: boolean) =>
+    request<{ url: string; opened: boolean }>(
+      "/extension/link/",
+      { method: "POST", body: JSON.stringify({ open }) },
+      "Couldn't get the extension's link.",
+    ),
 
   // --- desktop app only ---
   settings: () => request<DesktopSettings>("/settings/", { method: "GET" }, "Couldn't load the settings."),

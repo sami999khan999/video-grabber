@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@1,900&family=Rubik:wght@500;600;700;800;900&family=VT323&display=swap">
-  <link rel="stylesheet" href="/styles.css?v=5">
+  <link rel="stylesheet" href="/styles.css?v=7">
   <script>document.documentElement.classList.add("js")</script>
 </head>
 <body>
@@ -240,13 +240,13 @@
             <span class="sticker is-yellow">Chrome &middot; Edge &middot; Brave &middot; Firefox</span>
             <h3>The button on every video</h3>
             <p>Puts a download button on playing videos and hands video files to the app. Starts the app when it isn't running.</p>
+            <p>It comes with the app: install the app, and the first time it opens it offers the extension. <b>Get the extension</b> opens a download link in your browser.</p>
             <div class="row">
-              <a class="btn is-yellow" href="/download/chrome" data-needs-release>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Chrome, Edge, Brave
+              <a class="btn is-yellow" href="#" data-tune-to="windows">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Get the app first
               </a>
-              <a class="btn" href="/download/firefox" data-needs-release>Firefox</a>
             </div>
-            <p class="note">Unzip it, open <i>Extensions</i>, turn on <i>Developer mode</i> and choose <i>Load unpacked</i>.</p>
+            <p class="note">Running the Docker server? Its page at <code>http://localhost:7845</code> offers the extension too.</p>
           </div>
 
           <div class="panel" role="tabpanel" id="panel-docker" aria-labelledby="tab-docker" data-panel="docker">
@@ -309,24 +309,24 @@
     </div>
   </footer>
 
-  <!-- Asked once, before the first download; app.js opens it -->
+  <!-- Asked before the first download, which waits for it; app.js opens it -->
   <dialog class="ask" id="ask" aria-labelledby="ask-title">
-    <form method="dialog">
+    <form id="ask-form">
       <h2 class="gold" id="ask-title">Before you go</h2>
-      <p>Want to hear about new versions? Leave your email, or just download.</p>
-      <label for="ask-email">Email (optional)</label>
-      <input id="ask-email" name="email" type="email" maxlength="254" autocomplete="email" placeholder="you@example.com">
+      <p>Leave your email to download. We'll tell you when a new version comes out.</p>
+      <label for="ask-email">Email</label>
+      <input id="ask-email" name="email" type="email" maxlength="254" autocomplete="email" placeholder="you@example.com" required aria-describedby="ask-error">
+      <p class="ask-error" id="ask-error" role="alert" hidden></p>
       <div class="row">
-        <button class="btn is-yellow" type="submit" value="send">
+        <button class="btn is-yellow" id="ask-send" type="submit">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Download
         </button>
-        <button class="btn" type="submit" value="skip" formnovalidate>No thanks, just download</button>
       </div>
       <small>Only used for Video Grabber news.</small>
     </form>
   </dialog>
 
-  <script src="/app.js?v=5" defer></script>
+  <script src="/app.js?v=7" defer></script>
   <script src="/wall.js?v=4" defer></script>
 </body>
 </html>

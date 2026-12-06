@@ -30,9 +30,15 @@ const allowed = async (request, env, kind) => {
   return success;
 };
 
-/** POST /api/email {email, what}: from the question before a download */
+// Set once an email is saved; /download/ needs it. Not a secret: it only stops the casual skip.
+const EMAIL_COOKIE = "vg_email";
+
+/** Whether this browser has left an email */
+export const hasGivenEmail = (request) => new RegExp(`(?:^|;\\s*)${EMAIL_COOKIE}=1(?:;|$)`).test(request.headers.get("cookie") || "");
+
+/** POST /api/email {email, what}: the email needed before a download */
 export async function saveEmail(request, env) {
-  const answer = (status) => new Response(null, { status, headers: PRIVATE });
+  const answer = (status, headers = {}) => new Response(null, { status, headers: { ...PRIVATE, ...headers } });
   if (request.method !== "POST") return answer(405);
   // Only from the site's own page
   if (request.headers.get("origin") !== new URL(request.url).origin) return answer(403);
@@ -49,7 +55,7 @@ export async function saveEmail(request, env) {
   if (email.length > 254 || !/^\w[\w.+'-]*@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(email)) return answer(400);
   const what = Object.hasOwn(NAMES, body.what) ? body.what : "";
   await env.DB.prepare("INSERT OR IGNORE INTO emails (email, what, added) VALUES (?, ?, datetime('now'))").bind(email, what).run();
-  return answer(204);
+  return answer(204, { "set-cookie": `${EMAIL_COOKIE}=1; Max-Age=31536000; Path=/; Secure; HttpOnly; SameSite=Lax` });
 }
 
 /** Compared as hashes, so the time it takes says nothing */
@@ -86,7 +92,7 @@ export async function stats(request, env, path) {
   const row = (name, c, tag = "td") => `<tr><${tag}>${escape(name)}</${tag}>${[c.today, c.week, c.month, c.total].map((n) => `<${tag}>${number(n)}</${tag}>`).join("")}</tr>`;
   const all = { today: sum("today"), week: sum("week"), month: sum("month"), total: sum("total") };
   const page = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Downloads: Video Grabber</title>
-<link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/styles.css?v=5">
+<link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/styles.css?v=7">
 <style>
   .stats { width: min(900px, 100% - 32px); margin: 0 auto; padding: 48px 0; }
   .stats table { width: 100%; margin-bottom: 56px; border-collapse: collapse; font-variant-numeric: tabular-nums; }

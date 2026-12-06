@@ -48,6 +48,13 @@
   });
   if (system) document.querySelector(`.tune[data-tune="${system}"]`)?.classList.add("mine");
   tune(system || "windows");
+  // The extension's tab sends people to the app's
+  document.querySelectorAll("[data-tune-to]").forEach((a) =>
+    a.addEventListener("click", (e) => {
+      e.preventDefault();
+      tune(system || a.dataset.tuneTo, true);
+    }),
+  );
 
   // --- which channel is on screen ---
   const rail = [...document.querySelectorAll(".ch")];
@@ -105,40 +112,71 @@
     })
     .catch(() => {});
 
-  // --- the email question, once, before the first download ---
+  // --- the email, needed before the first download ---
+  // The server remembers it with a cookie and sends anyone without one back here with
+  // ?get=<what>. This browser also keeps a note, so the question shows without that round trip.
   const ask = $("ask");
-  const ASKED = "vg-asked";
-  const asked = () => {
+  const askEmail = $("ask-email");
+  const askError = $("ask-error");
+  const askSend = $("ask-send");
+  const GIVEN = "vg-email-given";
+  const store = (fn) => {
     try {
-      return localStorage.getItem(ASKED);
+      return fn(localStorage);
     } catch {
-      return null; // storage turned off
+      return null; // storage turned off: the server's cookie still counts
     }
   };
   let wanted = null;
+  const askFor = (href) => {
+    wanted = href;
+    askError.hidden = true;
+    ask.showModal();
+  };
   document.addEventListener("click", (e) => {
     const a = e.target.closest?.('a[href^="/download/"]');
-    if (!a || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || !ask.showModal || asked()) return;
+    if (!a || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || !ask.showModal || store((s) => s.getItem(GIVEN))) return;
     e.preventDefault();
-    wanted = a.getAttribute("href");
-    ask.returnValue = "";
-    ask.showModal();
+    askFor(a.getAttribute("href"));
   });
+  // Sent back by the server: no email on record for this browser
+  const sentBack = new URLSearchParams(location.search).get("get");
+  if (sentBack && /^[a-z-]+$/.test(sentBack)) {
+    store((s) => s.removeItem(GIVEN));
+    history.replaceState(null, "", location.pathname + location.hash);
+    if (ask.showModal) askFor(`/download/${sentBack}`);
+  }
   // A click beside it closes it, like Esc: nothing is downloaded
-  ask.addEventListener("click", (e) => e.target === ask && ask.close(""));
-  ask.addEventListener("close", () => {
-    if (!ask.returnValue || !wanted) return;
+  ask.addEventListener("click", (e) => e.target === ask && ask.close());
+  $("ask-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!wanted || askSend.disabled) return;
+    askSend.disabled = true;
+    askError.hidden = true;
+    let status = 0;
     try {
-      localStorage.setItem(ASKED, "1");
+      const res = await fetch("/api/email", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: askEmail.value.trim(), what: wanted.split("/").pop() }),
+      });
+      status = res.status;
     } catch {
-      // asked again next time
+      // offline: said below
     }
-    const email = $("ask-email").value.trim();
-    if (ask.returnValue === "send" && email) {
-      // The download doesn't wait for it
-      fetch("/api/email", { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ email, what: wanted.split("/").pop() }) }).catch(() => {});
+    askSend.disabled = false;
+    if (status === 204) {
+      store((s) => s.setItem(GIVEN, "1"));
+      ask.close();
+      location.href = wanted;
+      return;
     }
-    location.href = wanted;
+    askError.textContent =
+      status === 400 ? "That email doesn't look right. Check it and try again."
+      : status === 429 ? "Too many tries. Wait a minute, then try again."
+      : "That didn't go through. Check your connection and try again.";
+    askError.hidden = false;
+    askEmail.focus();
   });
 
   // --- copy ---

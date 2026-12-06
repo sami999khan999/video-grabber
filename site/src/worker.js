@@ -2,10 +2,16 @@
 //
 //   /api/latest                 the newest desktop release: version, notes, date and download links
 //   /download/<what>            a redirect to that file on GitHub (windows, windows-msi, linux,
-//                               linux-deb, chrome, firefox); "auto" picks by the visitor's system
+//                               linux-deb, chrome, firefox); "auto" picks by the visitor's system.
+//                               Without an email on record it goes back to the page, which asks
+//                               for one (/?get=<what>). The extension (chrome, firefox) needs the
+//                               app's signed link instead (extension.js)
+//   /api/extension/link         the signed link the app opens to hand out the extension
+//   /extension                  the extension's page; ?key=… from that link unlocks it
+//   /api/extension/state        whether this browser has it unlocked
 //   /updates/latest.json        the desktop app's update feed (installed apps ask it twice a day)
 //
-//   /api/email                  the email someone may leave before a download
+//   /api/email                  the email needed before a download
 //   /stats                      download counts and emails, for the owner (stats.js)
 //
 // GitHub stores "Video Grabber_1.0.0_…" as "Video.Grabber_1.0.0_…" (spaces become dots).
@@ -14,9 +20,12 @@
 // Set the UPDATES_PAUSED variable to "1" to stop offering an update to installed apps (the
 // download buttons keep working).
 
-import { countDownload, saveEmail, stats } from "./stats.js";
+import { extensionLink, extensionState, extensionUnlocked, openExtensionLink } from "./extension.js";
+import { countDownload, hasGivenEmail, saveEmail, stats } from "./stats.js";
 
 const CACHE_SECONDS = 300;
+/** Downloads that are the browser extension, handed out through the app */
+const EXTENSION = ["chrome", "firefox"];
 
 const github = (env) => `https://github.com/${env.GITHUB_REPO}`;
 const feedUrl = (env) => `${github(env)}/releases/download/desktop-updates/latest.json`;
@@ -107,11 +116,20 @@ export default {
       if (what === "auto") what = systemOf(request) || "";
       const target = downloads(env, feed)[what];
       if (!target) return Response.redirect(`${url.origin}/#download`, 302);
+      if (EXTENSION.includes(what)) {
+        // Only through the app's link
+        if (!(await extensionUnlocked(request, env))) return new Response(null, { status: 302, headers: { location: `${url.origin}/extension`, "cache-control": "no-store" } });
+      } else if (!hasGivenEmail(request)) {
+        return new Response(null, { status: 302, headers: { location: `${url.origin}/?get=${what}#get`, "cache-control": "no-store" } });
+      }
       ctx.waitUntil(countDownload(request, env, what, versionOf(feed)));
       return new Response(null, { status: 302, headers: { location: target, "cache-control": "no-store" } });
     }
 
     if (path === "/api/email") return saveEmail(request, env);
+    if (path === "/api/extension/link") return extensionLink(request, env);
+    if (path === "/api/extension/state") return extensionState(request, env);
+    if (path === "/extension" && url.searchParams.has("key")) return openExtensionLink(request, env, url);
     if (path === "/stats" || path.startsWith("/stats/")) return stats(request, env, path);
 
     if (path === "/updates/latest.json") {

@@ -12,6 +12,7 @@ import { SideRail, View } from "@/components/wall/SideRail";
 import { TopBar } from "@/components/wall/TopBar";
 import { SettingsPanel } from "@/components/wall/SettingsPanel";
 import { ToolsSetup } from "@/components/wall/ToolsSetup";
+import { ExtensionPrompt } from "@/components/wall/ExtensionPrompt";
 import { PRESETS, TunePanel } from "@/components/wall/TunePanel";
 import { TvWall } from "@/components/wall/TvWall";
 import { nextTime } from "@/components/wall/StartAtMenu";
@@ -383,6 +384,7 @@ export default function Home() {
       />
 
       {desktop && status?.tools_ready === false && <ToolsSetup />}
+      {status?.extension_seen === false && status.tools_ready !== false && <ExtensionPrompt />}
     </div>
   );
 }
