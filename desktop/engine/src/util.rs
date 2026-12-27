@@ -63,6 +63,10 @@ fn env_changes() -> Vec<(String, Option<String>)> {
     }
 }
 
+/// Starts a console program on Windows without a console window (it still gets a hidden console)
+#[cfg(windows)]
+pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 /// For every program that isn't part of the app: no console window on Windows, and on Linux the
 /// environment it would have without the app.
 pub fn foreign(cmd: &mut tokio::process::Command) {
@@ -73,7 +77,7 @@ pub fn foreign(cmd: &mut tokio::process::Command) {
         };
     }
     #[cfg(windows)]
-    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    cmd.creation_flags(CREATE_NO_WINDOW);
 }
 
 /// Open a file, folder or address in the program this computer uses for it

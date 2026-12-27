@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::LazyLock;
 
-use command_group::AsyncCommandGroup;
+use command_group::{AsyncCommandGroup, AsyncGroupChild};
 use regex::Regex;
 use serde_json::Value;
 use tokio::io::AsyncReadExt;
@@ -186,11 +186,31 @@ pub fn base_args(cookies: Option<&Path>, headers: &[(String, String)]) -> Result
 /// (a pause, a cancel), so the folder goes with this value.
 pub struct Unpacked(PathBuf);
 
+const UNPACKED_PREFIX: &str = "video-grabber-";
+
 impl Unpacked {
     pub fn new() -> std::io::Result<Unpacked> {
-        let dir = std::env::temp_dir().join(format!("video-grabber-{:016x}", rand::random::<u64>()));
+        let dir = std::env::temp_dir().join(format!("{UNPACKED_PREFIX}{:016x}", rand::random::<u64>()));
         std::fs::create_dir(&dir)?;
         Ok(Unpacked(dir))
+    }
+
+    /// Remove the folders that earlier runs left. On Windows a folder can't go while the yt-dlp
+    /// that was just killed still holds its files, so a cancel there can leave one behind.
+    pub fn sweep() {
+        let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) else { return };
+        let day = std::time::Duration::from_secs(24 * 3600);
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let Some(rest) = name.to_str().and_then(|n| n.strip_prefix(UNPACKED_PREFIX)) else { continue };
+            if rest.len() != 16 || !rest.bytes().all(|b| b.is_ascii_hexdigit()) {
+                continue;
+            }
+            let old = entry.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|age| age > day);
+            if old {
+                let _ = std::fs::remove_dir_all(entry.path());
+            }
+        }
     }
 }
 
@@ -216,6 +236,20 @@ pub fn command(program: &str, args: &[String], unpacked: &Unpacked) -> tokio::pr
     cmd
 }
 
+/// Start yt-dlp with everything it starts (ffmpeg, deno, and on Windows the Python that its .exe
+/// unpacks and runs) in one group, which goes when the returned child is dropped.
+///
+/// On Windows command_group sets its own creation flags and drops the ones on the command, so
+/// CREATE_NO_WINDOW is given again here: without it yt-dlp opens a console window of its own,
+/// and closing that window ends it with 0xC000013A (exit code -1073741510).
+pub fn spawn(cmd: &mut tokio::process::Command) -> std::io::Result<AsyncGroupChild> {
+    let mut group = cmd.group();
+    group.kill_on_drop(true);
+    #[cfg(windows)]
+    group.creation_flags(util::CREATE_NO_WINDOW);
+    group.spawn()
+}
+
 /// The last "ERROR: ..." yt-dlp printed, or the tail of its output.
 pub fn error_from_stderr(stderr: &str, code: Option<i32>) -> String {
     if let Some(line) = stderr.lines().rev().find(|l| l.starts_with("ERROR:")) {
@@ -235,7 +269,7 @@ async fn run_json(url: &str, headers: &[(String, String)], cookies: Option<&Path
     args.push("--".into());
     args.push(url.to_string());
     let unpacked = Unpacked::new().map_err(|e| format!("Couldn't start yt-dlp: {e}"))?;
-    let mut child = command(&program, &args, &unpacked).group_spawn().map_err(|e| format!("Couldn't start yt-dlp: {e}"))?;
+    let mut child = spawn(&mut command(&program, &args, &unpacked)).map_err(|e| format!("Couldn't start yt-dlp: {e}"))?;
     let mut stdout = child.inner().stdout.take().unwrap();
     let mut stderr = child.inner().stderr.take().unwrap();
     let (mut out, mut err) = (Vec::new(), Vec::new());

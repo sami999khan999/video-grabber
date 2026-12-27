@@ -7,7 +7,6 @@ use std::process::Stdio;
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
-use command_group::AsyncCommandGroup;
 use indexmap::IndexMap;
 use parking_lot::Mutex;
 use regex::Regex;
@@ -946,10 +945,7 @@ impl Manager {
 
         tracing::info!("Job {}: downloading {} as {}", job.id, job.url, job.format_id);
         let unpacked = ytdlp::Unpacked::new().map_err(|e| Failure::Error(format!("Couldn't start yt-dlp: {e}")))?;
-        let mut child = ytdlp::command(&program, &args, &unpacked)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .group_spawn()
+        let mut child = ytdlp::spawn(&mut ytdlp::command(&program, &args, &unpacked))
             .map_err(|e| Failure::Error(format!("Couldn't start yt-dlp: {e}")))?;
         let stdout = child.inner().stdout.take().unwrap();
         let stderr = child.inner().stderr.take().unwrap();
