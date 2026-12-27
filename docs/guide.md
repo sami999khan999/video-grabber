@@ -73,7 +73,9 @@ checksums), then keeps yt-dlp up to date every day. On top of what the Docker se
 > [!NOTE]
 > The app uses port **7845**, like the container. Stop the container first (`docker compose down`),
 > or the app tells you the port is taken. The Windows installers aren't code-signed yet, so
-> SmartScreen may warn: **More info → Run anyway**.
+> SmartScreen may warn: **More info → Run anyway**. Windows 11 with Smart App Control on blocks
+> unsigned apps outright; until the installers are signed it has to be switched off
+> (Windows Security → App & browser control → Smart App Control) to install.
 
 Settings and the download list live in `~/.local/share/video-grabber` on Linux and
 `%APPDATA%\video-grabber` on Windows. Linux needs WebKitGTK 4.1 (preinstalled on most desktops;
@@ -184,6 +186,11 @@ to grab. DRM-protected services (Netflix, Spotify…) stay out of reach by desig
     <td align="center" colspan="2"><b>Settings</b><br><sub>port quick picks, YouTube login, any-site switches</sub></td>
   </tr>
 </table>
+
+**Getting it:** the extension comes with the app. Until it has been in touch, the app (and the
+Docker server's page) offers it each time it opens; **Get the extension** opens a download page on
+the website through a signed link that works for 30 minutes. From a clone of this repository you can
+also load it straight from the source:
 
 **Chrome / Edge / Brave:** `chrome://extensions` → Developer mode → **Load unpacked** → pick
 `extension/release/chrome`. **Firefox:** `about:debugging` → **Load Temporary Add-on** → pick
@@ -302,6 +309,9 @@ Base URL `/api`, JSON bodies.
 | `POST` | `/jobs/clear/` | | Removes finished, failed and cancelled jobs |
 | `GET` | `/jobs/:id/file/` | | The finished file |
 | `POST` / `DELETE` | `/cookies/` | multipart `file`, or `{ content, origin? }` | Stores / forgets the server's `cookies.txt` (`origin: "extension"` when the extension syncs a login) |
+| `GET` | `/extension/` | | `{ seen, seen_at }`: whether the browser extension has been in touch (any request from it counts) |
+| `POST` | `/extension/hello/` | | The extension says hello when the browser starts or it's installed |
+| `POST` | `/extension/link/` | `{ open? }` | `{ url, opened }`: the website's signed link to get the extension (the desktop app opens it in the browser with `open: true`) |
 
 `headers` (only `Referer`, `Origin`, `User-Agent`) and `cookies` (the text of a cookies.txt) are
 optional and also accepted by `/info/`; the extension uses them for videos found on a page. The

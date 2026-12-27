@@ -8,6 +8,7 @@ from rest_framework import status
 from django.http import FileResponse, Http404, StreamingHttpResponse
 from django.views.decorators.http import require_GET
 
+from . import extension
 from .jobs import FINISHED, MAX_PARALLEL_DOWNLOADS, clean_error, get_manager
 from .limits import set_speed_limit, speed_limit
 from .politeness import PER_SITE_PARALLEL, POLITE_MODE
@@ -48,7 +49,39 @@ class StatusView(APIView):
             "cookies_detail": cookies_detail(),
             # All downloads together, in KB/s; 0 means no limit
             "speed_limit_kbps": speed_limit(),
+            # The page offers the extension until one has been in touch
+            "extension_seen": extension.seen_at() is not None,
         })
+
+
+class ExtensionView(APIView):
+    """GET /api/extension/ -> { seen, seen_at }: whether the browser extension has been in touch."""
+
+    def get(self, request):
+        seen_at = extension.seen_at()
+        return Response({"seen": seen_at is not None, "seen_at": seen_at})
+
+
+class ExtensionHelloView(APIView):
+    """POST /api/extension/hello/ -> the extension says hello when the browser starts."""
+
+    def post(self, request):
+        extension.note()
+        return Response({"ok": True})
+
+
+class ExtensionLinkView(APIView):
+    """
+    POST /api/extension/link/ -> { url, opened }: the website's signed link to get the extension.
+    The page opens it; the server is in a container, so it never opens a browser itself.
+    """
+
+    def post(self, request):
+        try:
+            url = extension.link()
+        except ValueError as e:
+            return Response({"error": str(e)}, status=status.HTTP_502_BAD_GATEWAY)
+        return Response({"url": url, "opened": False})
 
 
 class SettingsView(APIView):

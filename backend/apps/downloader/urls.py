@@ -2,6 +2,9 @@ from django.urls import path
 
 from .views import (
     CookiesView,
+    ExtensionHelloView,
+    ExtensionLinkView,
+    ExtensionView,
     JobCancelView,
     JobClearView,
     JobDetailView,
@@ -20,6 +23,9 @@ urlpatterns = [
     path("status/", StatusView.as_view(), name="status"),
     path("settings/", SettingsView.as_view(), name="settings"),
     path("cookies/", CookiesView.as_view(), name="cookies"),
+    path("extension/", ExtensionView.as_view(), name="extension"),
+    path("extension/hello/", ExtensionHelloView.as_view(), name="extension-hello"),
+    path("extension/link/", ExtensionLinkView.as_view(), name="extension-link"),
     path("info/", VideoInfoView.as_view(), name="video-info"),
     path("jobs/", JobListView.as_view(), name="job-list"),
     path("jobs/stream/", job_stream, name="job-stream"),

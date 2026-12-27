@@ -250,7 +250,7 @@ function openStation() {
  * Look a link up on the server. `media` is a stream this tab was seen playing: it carries the
  * page's headers, and its title (yt-dlp only sees a file name there).
  */
-async function tune(url, { media = null, pageTune = false } = {}) {
+async function tune(url, { media = null, pageTune = false, fresh = false } = {}) {
   state.lastUrl = url;
   if (state.offline) return;
   state.source = null;
@@ -261,7 +261,7 @@ async function tune(url, { media = null, pageTune = false } = {}) {
     if (VG.isYouTube(media ? media.pageUrl : url)) await VG.freshYouTubeLogin();
     const cookies = await VG.cookieTextFor(media ? [media.pageUrl, media.url] : [url]);
     state.sourceExtra = { ...(media ? { headers: media.headers } : {}), ...(cookies ? { cookies } : {}) };
-    const source = await VG.api("/info/", { method: "POST", body: { url, ...state.sourceExtra } });
+    const source = await VG.info({ url, ...state.sourceExtra }, { fresh });
     if (media && source.kind === "video") {
       source.title = media.title || source.title;
       source.webpage_url = media.url;
@@ -304,7 +304,7 @@ async function sendYouTubeLogin(button) {
     renderSource({ error: result.error });
     return;
   }
-  if (state.lastUrl) tune(state.lastUrl, { pageTune: state.lastUrl === state.tabUrl });
+  if (state.lastUrl) tune(state.lastUrl, { pageTune: state.lastUrl === state.tabUrl, fresh: true });
 }
 
 /** What to try when the page itself isn't supported. */
@@ -634,7 +634,7 @@ async function loadMore(button) {
   button.disabled = true;
   button.firstChild.textContent = "Loading…";
   try {
-    const more = await VG.api("/info/", { method: "POST", body: { url: source.webpage_url, start: source.next_start, ...state.sourceExtra } });
+    const more = await VG.info({ url: source.webpage_url, start: source.next_start, ...state.sourceExtra });
     if (state.source !== source) return; // tuned to something else meanwhile
     const known = new Set(source.entries.map((e) => e.id));
     const added = more.entries.filter((e) => !known.has(e.id));

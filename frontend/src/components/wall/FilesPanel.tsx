@@ -3,8 +3,9 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown, ClipboardPaste, Copy, Ellipsis, Film, Folder, FolderOpen, FolderPlus, Loader2, Move, Music2, Pencil, Play, SquareCheck, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, ClipboardPaste, Copy, Ellipsis, ExternalLink, Film, Folder, FolderOpen, FolderPlus, Loader2, Move, Music2, Pencil, Play, SquareCheck, Trash2, X } from "lucide-react";
 import { Category, DownloadFolder, FileChange, FileEntry, FilePlace, formatBytes, videoApi } from "@/lib/api";
+import { isPlayable } from "./Player";
 
 // --- describing files -------------------------------------------------------------------
 
@@ -77,6 +78,7 @@ interface Files {
   putInto: (place: FilePlace) => void;
   openMenu: (menu: Menu) => void;
   open: (place: FilePlace, reveal?: boolean) => void;
+  play: (place: FilePlace) => void;
   newFolder: (place: FilePlace) => void;
   drag: (place: FilePlace | null) => void;
   dropInto: (place: FilePlace) => void;
@@ -118,10 +120,12 @@ interface FilesPanelProps {
   /** How many downloads are done: a new one means new files */
   saved: number;
   onError: (message: string | null) => void;
+  /** Into the app's own player */
+  onPlay: (place: FilePlace) => void;
 }
 
 /** The desktop app's Saved view: the download folders as they are on disk, and everything to keep them tidy. */
-export function FilesPanel({ saved, onError }: FilesPanelProps) {
+export function FilesPanel({ saved, onError, onPlay }: FilesPanelProps) {
   const queryClient = useQueryClient();
   const { data, error } = useQuery({ queryKey: ["files", saved], queryFn: videoApi.files, refetchInterval: 10_000, placeholderData: (previous) => previous });
   const [sort, setSort] = useState<Sort>("newest");
@@ -195,6 +199,7 @@ export function FilesPanel({ saved, onError }: FilesPanelProps) {
     },
     openMenu: setMenu,
     open: (place, reveal) => run(place.path ? videoApi.openFile(place.category, place.path, reveal) : videoApi.openFolder(place.category)),
+    play: (place) => (isPlayable(place.path) ? onPlay(place) : files.open(place)),
     newFolder: async (at) => {
       const made = await change({ action: "folder", at, name: "New folder" });
       if (!made?.name) return;
@@ -254,7 +259,7 @@ export function FilesPanel({ saved, onError }: FilesPanelProps) {
           </div>
         ) : (
           <>
-            <div className="flex items-center gap-2 text-[13px] font-semibold text-[var(--muted)]">
+            <div className="flex flex-wrap items-center gap-2 text-[13px] font-semibold text-[var(--muted)]">
               {busy ? <Loader2 size={16} className="shrink-0 animate-spin text-[var(--yellow)]" /> : <FolderOpen size={16} strokeWidth={2.5} className="shrink-0 text-[var(--yellow)]" />}
               <span className="min-w-0 truncate font-extrabold text-[var(--paper)]" title={parent ?? undefined}>
                 {parent ? splitPath(parent)[1] || parent : "Your folders"}
@@ -381,7 +386,8 @@ function FileMenu({ menu, onClose, onRename, onHold, onTrash }: { menu: Menu; on
 
   return createPortal(
     <div ref={root} role="menu" className="pp-menu !fixed !bottom-auto !right-auto !z-50 !w-[220px]" onKeyDown={onKeyDown} onContextMenu={(e) => e.preventDefault()}>
-      {entry && !entry.dir && item(Play, "Play", () => files.open(place))}
+      {entry && !entry.dir && item(Play, "Play", () => files.play(place))}
+      {entry && !entry.dir && item(ExternalLink, "Open in your own player", () => files.open(place))}
       {folder && item(FolderOpen, "Open in file manager", () => files.open(place))}
       {entry && item(FolderOpen, "Show in folder", () => files.open(place, true))}
       {folder && item(FolderPlus, "New folder", () => files.newFolder(place))}
@@ -499,7 +505,7 @@ function EntryRow({ entry, place }: { entry: FileEntry; place: FilePlace }) {
   const onClick = (e: React.MouseEvent) => {
     if (e.ctrlKey || e.metaKey || files.selected.size > 0) files.toggleSelected(place);
     else if (filled) files.toggleFolded(place);
-    else if (!entry.dir) files.open(place);
+    else if (!entry.dir) files.play(place);
   };
   const details = entry.dir ? summary(children) : [ext.slice(1).toUpperCase(), formatBytes(entry.size), day(entry.modified)].filter(Boolean).join(" · ");
   const text = (

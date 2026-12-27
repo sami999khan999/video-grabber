@@ -64,7 +64,7 @@ fn done(app: &AppHandle, job: &Value, path: Option<PathBuf>) {
             let _ = opener::reveal(path);
         }
         "file" | "default" => {
-            let _ = opener::open(path);
+            let _ = engine::util::open(path);
         }
         _ => {}
     }, &[("default", "Open"), ("folder", "Open folder"), ("file", "Open file")]);

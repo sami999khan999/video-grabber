@@ -54,7 +54,7 @@ jobs:
             gh release create "$TAG" --verify-tag --latest=false --title "Video Grabber desktop ${TAG#desktop-v}" --notes "$(cat <<'EOF'
           The Video Grabber desktop app: the same TV wall and API as the Docker server, running natively, with a tray icon, notifications, a download button on videos (with the browser extension), multi-connection downloads, a scheduler and a clipboard watch.
 
-          **Windows:** `Video Grabber_*_x64-setup.exe` (no admin needed) or the `.msi`. The installers aren't code-signed yet, so SmartScreen may warn: More info → Run anyway.
+          **Windows:** `Video Grabber_*_x64-setup.exe` (no admin needed) or the `.msi`. The installers aren't code-signed yet, so SmartScreen may warn: More info → Run anyway. Windows 11 with Smart App Control turned on blocks unsigned apps outright; until the installers are signed, it has to be switched off (Windows Security → App & browser control → Smart App Control) to install.
           **Linux:** the `.AppImage` (make it executable; it updates itself) or the `.deb` (Debian, Ubuntu, Mint).
           **Browser extension:** the `video-grabber-extension-*.zip` files (Chrome/Edge/Brave: unzip, then Load unpacked; Firefox: Load Temporary Add-on).
 
@@ -88,6 +88,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+          # What the player needs; the AppImage takes them along
+          sudo apt-get install -y gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav gstreamer1.0-gl gstreamer1.0-pulseaudio
+          echo "GSTREAMER_PLUGINS_DIR=$(desktop/media-plugins.sh "$RUNNER_TEMP/gst")" >> "$GITHUB_ENV"
 
       - uses: pnpm/action-setup@v4
         with:

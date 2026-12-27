@@ -1,5 +1,5 @@
 //! yt-dlp, ffmpeg and deno: found in the app's data folder (downloaded on first run, checked
-//! against the published SHA-256 sums) or, failing that, on the PATH. yt-dlp updates itself daily.
+//! against the published SHA-256 sums) or, failing that, on the PATH. A new yt-dlp release is fetched daily.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -41,8 +41,27 @@ static PATHS: LazyLock<RwLock<Option<Paths>>> = LazyLock::new(|| RwLock::new(Non
 static INSTALL: LazyLock<RwLock<Install>> = LazyLock::new(|| RwLock::new(Install::default()));
 static VERSIONS: LazyLock<RwLock<Vec<(String, String)>>> = LazyLock::new(|| RwLock::new(vec![]));
 
-fn managed_ytdlp() -> PathBuf {
+/// yt-dlp's folder build, one folder per release (ytdlp/<release>/yt-dlp), with the one in use
+/// named in ytdlp/current. The one-file build unpacks itself (85 MB) on every run, which made
+/// each run seconds slower on Windows; and a new release goes in beside a running one.
+fn ytdlp_root() -> PathBuf {
+    config::get().tools_dir().join("ytdlp")
+}
+fn ytdlp_release() -> Option<String> {
+    let text = std::fs::read_to_string(ytdlp_root().join("current")).ok()?;
+    Some(text.trim().to_string()).filter(|r| is_release(r))
+}
+fn managed_ytdlp() -> Option<PathBuf> {
+    let release = ytdlp_release()?;
+    Some(ytdlp_root().join(release).join(format!("yt-dlp{EXE}"))).filter(|p| p.is_file())
+}
+/// The one-file yt-dlp earlier versions put in the tools folder; replaced at the first update
+fn old_managed_ytdlp() -> PathBuf {
     config::get().tools_dir().join(format!("yt-dlp{EXE}"))
+}
+/// A release name that is safe as a folder name (yt-dlp's look like 2026.12.12)
+fn is_release(name: &str) -> bool {
+    !name.is_empty() && name.len() <= 40 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
 }
 fn managed_ffmpeg_dir() -> PathBuf {
     config::get().tools_dir().join("ffmpeg")
@@ -64,7 +83,9 @@ fn which(name: &str) -> Option<PathBuf> {
 fn discover() -> Paths {
     let ffmpeg_dir = managed_ffmpeg_dir();
     Paths {
-        ytdlp: Some(managed_ytdlp()).filter(|p| p.is_file()).or_else(|| which("yt-dlp")),
+        ytdlp: managed_ytdlp()
+            .or_else(|| Some(old_managed_ytdlp()).filter(|p| p.is_file()))
+            .or_else(|| which("yt-dlp")),
         ffmpeg: Some(ffmpeg_dir.clone())
             .filter(|d| d.join(format!("ffmpeg{EXE}")).is_file())
             .or_else(|| which("ffmpeg")),
@@ -94,6 +115,8 @@ pub fn init() {
     let dir = root.join("video-grabber").join("yt_dlp_plugins").join("postprocessor");
     let _ = std::fs::create_dir_all(&dir);
     let _ = util::write_atomic(&dir.join("vg_unmask.py"), DISGUISE_PLUGIN.as_bytes());
+    crate::ytdlp::Unpacked::sweep();
+    remove_old_ytdlp();
     refresh();
 }
 
@@ -104,9 +127,11 @@ pub fn ready() -> bool {
 
 async fn version_of(program: &Path, arg: &str) -> Option<String> {
     let mut cmd = tokio::process::Command::new(program);
-    cmd.arg(arg).stdin(std::process::Stdio::null()).kill_on_drop(true);
-    util::hide_window(&mut cmd);
-    let out = tokio::time::timeout(std::time::Duration::from_secs(20), cmd.output()).await.ok()?.ok()?;
+    cmd.arg(arg).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null());
+    util::foreign(&mut cmd);
+    // In a group, so a timeout also ends what yt-dlp.exe unpacked and started
+    let child = crate::ytdlp::spawn(&mut cmd).ok()?;
+    let out = tokio::time::timeout(std::time::Duration::from_secs(20), child.wait_with_output()).await.ok()?.ok()?;
     let text = String::from_utf8_lossy(&out.stdout);
     let line = text.lines().next()?.trim().to_string();
     Some(match line.strip_prefix("ffmpeg version ") {
@@ -167,15 +192,34 @@ fn arch() -> &'static str {
     if cfg!(target_arch = "aarch64") { "aarch64" } else { "x86_64" }
 }
 
-fn ytdlp_asset() -> Asset {
+fn ytdlp_asset(release: &str) -> Asset {
     let name = match (cfg!(windows), arch()) {
-        (true, "aarch64") => "yt-dlp_arm64.exe",
-        (true, _) => "yt-dlp.exe",
-        (false, "aarch64") => "yt-dlp_linux_aarch64",
-        _ => "yt-dlp_linux",
+        (true, "aarch64") => "yt-dlp_win_arm64.zip",
+        (true, _) => "yt-dlp_win.zip",
+        (false, "aarch64") => "yt-dlp_linux_aarch64.zip",
+        _ => "yt-dlp_linux.zip",
     };
-    let base = "https://github.com/yt-dlp/yt-dlp/releases/latest/download";
+    let base = format!("https://github.com/yt-dlp/yt-dlp/releases/download/{release}");
     Asset { url: format!("{base}/{name}"), sums_url: format!("{base}/SHA2-256SUMS"), name: name.into() }
+}
+
+/// The name of yt-dlp's newest release
+async fn latest_ytdlp_release() -> Result<String, String> {
+    let info: Value = client()
+        .get("https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest")
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(|e| format!("Couldn't ask GitHub for the newest yt-dlp: {e}"))?
+        .json()
+        .await
+        .map_err(|e| format!("Couldn't read GitHub's answer about yt-dlp: {e}"))?;
+    info["tag_name"]
+        .as_str()
+        .filter(|t| is_release(t))
+        .map(String::from)
+        .ok_or_else(|| "GitHub didn't name yt-dlp's newest release.".into())
 }
 
 fn ffmpeg_asset() -> Asset {
@@ -321,14 +365,87 @@ fn extract(archive: &Path, wanted: &[&str], dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-async fn install_ytdlp() -> Result<(), String> {
-    let target = managed_ytdlp();
-    let tmp = target.with_extension("download");
-    download(&ytdlp_asset(), "yt-dlp", &tmp).await?;
-    make_executable(&tmp).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, &target).map_err(|e| e.to_string())?;
+/// Unpack yt-dlp's folder build into `dir`, its program renamed yt-dlp(.exe)
+fn unpack_ytdlp(archive: &Path, dir: &Path) -> Result<(), String> {
+    let _ = std::fs::remove_dir_all(dir);
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let file = std::fs::File::open(archive).map_err(|e| e.to_string())?;
+    let mut zip = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
+    let mut program: Option<PathBuf> = None;
+    for i in 0..zip.len() {
+        let mut entry = zip.by_index(i).map_err(|e| e.to_string())?;
+        // enclosed_name refuses names that would land outside the folder
+        let Some(name) = entry.enclosed_name() else { continue };
+        let target = dir.join(&name);
+        if entry.is_dir() {
+            std::fs::create_dir_all(&target).map_err(|e| e.to_string())?;
+            continue;
+        }
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        let mut out = std::fs::File::create(&target).map_err(|e| e.to_string())?;
+        std::io::copy(&mut entry, &mut out).map_err(|e| e.to_string())?;
+        drop(out);
+        // The program is the one file at the top (yt-dlp.exe, yt-dlp_linux, ...); the rest is in _internal
+        if name.components().count() == 1 {
+            program = Some(target.clone());
+        }
+        #[cfg(unix)]
+        if let Some(mode) = entry.unix_mode() {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&target, std::fs::Permissions::from_mode(mode & 0o777));
+        }
+    }
+    let program = program.ok_or_else(|| format!("{} didn't hold yt-dlp", archive.display()))?;
+    let named = dir.join(format!("yt-dlp{EXE}"));
+    if program != named {
+        std::fs::rename(&program, &named).map_err(|e| e.to_string())?;
+    }
+    make_executable(&named).map_err(|e| e.to_string())
+}
+
+/// The yt-dlp releases no longer in use, and the old one-file yt-dlp, removed. Only at start:
+/// a yt-dlp that is running still loads parts of itself from its folder.
+fn remove_old_ytdlp() {
+    let Some(release) = ytdlp_release().filter(|_| managed_ytdlp().is_some()) else { return };
+    if let Ok(entries) = std::fs::read_dir(ytdlp_root()) {
+        for entry in entries.flatten() {
+            if entry.path().is_dir() && entry.file_name() != release.as_str() {
+                let _ = std::fs::remove_dir_all(entry.path());
+            }
+        }
+    }
+    let _ = std::fs::remove_file(old_managed_ytdlp());
+}
+
+/// One yt-dlp install or update at a time
+static YTDLP_BUSY: LazyLock<tokio::sync::Mutex<()>> = LazyLock::new(|| tokio::sync::Mutex::new(()));
+
+/// Put yt-dlp's newest release in place, unless it already is (or `force`). Says which release
+/// is in use and whether it is new.
+async fn install_ytdlp(force: bool) -> Result<(String, bool), String> {
+    let _busy = YTDLP_BUSY.lock().await;
+    let release = latest_ytdlp_release().await?;
+    let root = ytdlp_root();
+    let installed = !force && ytdlp_release() == Some(release.clone()) && managed_ytdlp().is_some();
+    if !installed {
+        let asset = ytdlp_asset(&release);
+        std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+        let archive = root.join(&asset.name);
+        download(&asset, "yt-dlp", &archive).await?;
+        let (from, dir) = (archive.clone(), root.join(&release));
+        let unpacked = tokio::task::spawn_blocking(move || unpack_ytdlp(&from, &dir)).await.map_err(|e| e.to_string());
+        let _ = std::fs::remove_file(&archive);
+        if let Err(e) = unpacked.and_then(|r| r) {
+            let _ = std::fs::remove_dir_all(root.join(&release));
+            return Err(format!("Couldn't unpack yt-dlp: {e}"));
+        }
+        util::write_atomic(&root.join("current"), release.as_bytes()).map_err(|e| e.to_string())?;
+        refresh();
+    }
     mark_updated();
-    Ok(())
+    Ok((release, !installed))
 }
 
 async fn install_archive(asset: Asset, tool: &str, wanted: Vec<String>, dir: PathBuf) -> Result<(), String> {
@@ -357,7 +474,7 @@ pub async fn install(all: bool) -> Result<(), String> {
     let p = discover();
     let result = async {
         if all || p.ytdlp.is_none() {
-            install_ytdlp().await?;
+            install_ytdlp(all).await?;
         }
         if all || p.ffmpeg.is_none() {
             let exe = |n: &str| format!("{n}{EXE}");
@@ -393,34 +510,31 @@ fn last_update() -> f64 {
         .unwrap_or(0.0)
 }
 
-/// `yt-dlp -U` on the managed copy (a system one belongs to its package manager)
+fn has_managed_ytdlp() -> bool {
+    managed_ytdlp().is_some() || old_managed_ytdlp().is_file()
+}
+
+/// Bring the managed yt-dlp to its newest release (a system one belongs to its package manager).
+/// Its folder build can't update itself (`yt-dlp -U`), so a new release is downloaded instead.
 pub async fn update_ytdlp() -> Result<String, String> {
-    let target = managed_ytdlp();
-    if !target.is_file() {
+    if !has_managed_ytdlp() {
         return Err("yt-dlp comes from the system here; update it with your package manager.".into());
     }
-    let mut cmd = tokio::process::Command::new(&target);
-    cmd.arg("-U").stdin(std::process::Stdio::null()).kill_on_drop(true);
-    util::hide_window(&mut cmd);
-    let out = tokio::time::timeout(std::time::Duration::from_secs(300), cmd.output())
+    let result = tokio::time::timeout(std::time::Duration::from_secs(600), install_ytdlp(false))
         .await
-        .map_err(|_| "The yt-dlp update took too long.".to_string())?
-        .map_err(|e| e.to_string())?;
-    mark_updated();
+        .map_err(|_| "The yt-dlp update took too long.".to_string())?;
     VERSIONS.write().clear();
-    let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
-    if out.status.success() {
-        Ok(text.lines().last().unwrap_or("").trim().to_string())
-    } else {
-        Err(text.lines().rev().find(|l| l.starts_with("ERROR:")).unwrap_or("The yt-dlp update failed.").to_string())
-    }
+    let (release, new) = result?;
+    Ok(if new { format!("Updated yt-dlp to {release}.") } else { format!("yt-dlp is up to date ({release}).") })
 }
 
 /// Check for a new yt-dlp once a day, in the background
 pub fn spawn_daily_update() {
     tokio::spawn(async {
         loop {
-            if managed_ytdlp().is_file() && util::now() - last_update() > UPDATE_EVERY_SECS {
+            // The old one-file yt-dlp is replaced right away: it is the slow one
+            let old = old_managed_ytdlp().is_file() && managed_ytdlp().is_none();
+            if has_managed_ytdlp() && (old || util::now() - last_update() > UPDATE_EVERY_SECS) {
                 match update_ytdlp().await {
                     Ok(msg) => tracing::info!("yt-dlp update: {msg}"),
                     Err(e) => tracing::warn!("yt-dlp update: {e}"),

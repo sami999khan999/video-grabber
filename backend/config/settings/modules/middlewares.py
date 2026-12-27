@@ -11,7 +11,8 @@ THIRD_PARTY_MIDDLEWARE = [
 ]
 
 CUSTOM_MIDDLEWARE = [
-    # Add project-specific middleware here
+    # Notes when the browser extension is in touch (the page stops offering it)
+    "apps.downloader.extension.ExtensionSeenMiddleware",
 ]
 
 MIDDLEWARE = THIRD_PARTY_MIDDLEWARE + DJANGO_MIDDLEWARE + CUSTOM_MIDDLEWARE

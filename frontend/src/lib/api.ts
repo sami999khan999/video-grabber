@@ -123,6 +123,8 @@ export interface StationStatus {
   saves_to_disk?: boolean;
   /** yt-dlp, ffmpeg and deno are there */
   tools_ready?: boolean;
+  /** The browser extension has been in touch (older servers leave it out) */
+  extension_seen?: boolean;
 }
 
 export const isDesktop = (status?: StationStatus | null) => status?.app === "desktop";
@@ -278,6 +280,16 @@ export const videoApi = {
   deleteCookies: () =>
     request<{ cookies: StationStatus["cookies"] }>("/cookies/", { method: "DELETE" }, "Failed to remove cookies."),
 
+  extension: () =>
+    request<{ seen: boolean; seen_at: number | null }>("/extension/", { method: "GET" }, "Couldn't check for the extension."),
+  /** The website's signed link to get the extension; `open` has the desktop app open it in the browser */
+  extensionLink: (open: boolean) =>
+    request<{ url: string; opened: boolean }>(
+      "/extension/link/",
+      { method: "POST", body: JSON.stringify({ open }) },
+      "Couldn't get the extension's link.",
+    ),
+
   // --- desktop app only ---
   settings: () => request<DesktopSettings>("/settings/", { method: "GET" }, "Couldn't load the settings."),
   updateSettings: (changes: Partial<Omit<DesktopSettings, "folders">> & { folders?: Partial<Record<Category, string>> }) =>
@@ -295,8 +307,12 @@ export const videoApi = {
     request<{ ok: boolean; name: string | null }>("/files/change/", { method: "POST", body: JSON.stringify(change) }, "Couldn't change the files."),
   thumbUrl: (category: Category, path: string, modified: number) =>
     `${API_BASE}/files/thumb/?${new URLSearchParams({ category, path, v: String(modified) })}`,
+  mediaUrl: (category: Category, path: string) => `${API_BASE}/files/media/?${new URLSearchParams({ category, path })}`,
   openFile: (category: Category, path: string, reveal = false) =>
     request<{ ok: boolean }>("/files/open/", { method: "POST", body: JSON.stringify({ category, path, reveal }) }, "Couldn't open it."),
+  /** The app's own window, not a browser that opened its page */
+  inAppWindow: () => "__VG_APP" in window,
+  fullscreen: (on: boolean) => request<{ ok: boolean }>("/app/fullscreen/", { method: "POST", body: JSON.stringify({ on }) }, "Couldn't change to full screen."),
   reveal: (id: string) => request<{ ok: boolean }>(`/jobs/${id}/reveal/`, { method: "POST" }, "Couldn't show the file."),
   tools: () => request<ToolsStatus>("/tools/", { method: "GET" }, "Couldn't check the tools."),
   installTools: () => request<ToolsStatus>("/tools/install/", { method: "POST", body: "{}" }, "Couldn't start the download."),

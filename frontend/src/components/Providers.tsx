@@ -1,7 +1,7 @@
 "use client";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 export default function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(() => new QueryClient({
@@ -12,6 +12,11 @@ export default function Providers({ children }: { children: React.ReactNode }) {
       },
     },
   }));
+
+  // The app says when it has to draw without the graphics card: see .vg-calm in wall.css
+  useEffect(() => {
+    document.documentElement.classList.toggle("vg-calm", (window as { __VG_CALM?: boolean }).__VG_CALM === true);
+  }, []);
 
   return (
     <QueryClientProvider client={queryClient}>

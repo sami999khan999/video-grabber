@@ -18,7 +18,7 @@ use serde_json::{json, Map, Value};
 
 use crate::jobs::{Manager, NewJob, FINISHED};
 use crate::settings::Store;
-use crate::{config, cookies, files, info, organize, thumbs, tools, web, ytdlp};
+use crate::{config, cookies, extension, files, info, organize, thumbs, tools, util, web, ytdlp};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const FEATURES: [&str; 5] = ["direct", "reveal", "schedule", "folders", "catch"];
@@ -27,6 +27,8 @@ pub const FEATURES: [&str; 5] = ["direct", "reveal", "schedule", "folders", "cat
 pub trait Hooks: Send + Sync {
     /// Bring the app window up, at the wall with `url` filled in when given
     fn show_window(&self, url: Option<String>);
+    /// Let the app window fill the screen, or give it its size back
+    fn fullscreen(&self, _on: bool) {}
 }
 
 /// Without a window: open the wall in the browser
@@ -40,7 +42,7 @@ impl Hooks for BrowserHooks {
         if let Some(url) = url {
             page.push_str(&format!("?url={}", percent_encoding::utf8_percent_encode(&url, percent_encoding::NON_ALPHANUMERIC)));
         }
-        let _ = opener::open(page);
+        let _ = util::open(page);
     }
 }
 
@@ -164,6 +166,8 @@ async fn status(State(st): State<AppState>) -> Response {
         "features": FEATURES,
         "saves_to_disk": true,
         "tools_ready": tools::ready(),
+        // The page offers the extension until one has been in touch
+        "extension_seen": extension::seen_at().is_some(),
     }))
     .into_response()
 }
@@ -403,7 +407,7 @@ async fn job_reveal(State(st): State<AppState>, UrlPath(id): UrlPath<String>) ->
     let target = job.filepath.filter(|p| p.exists()).or_else(|| Some(job.workdir.clone()).filter(|p| p.exists()));
     let target = target.unwrap_or_else(|| std::path::PathBuf::from(st.settings.get().folders.get(&job.category)));
     let _ = std::fs::create_dir_all(if target.is_dir() { &target } else { target.parent().unwrap_or(&target) });
-    let result = tokio::task::spawn_blocking(move || if target.is_file() { opener::reveal(&target) } else { opener::open(&target) }).await;
+    let result = tokio::task::spawn_blocking(move || if target.is_file() { opener::reveal(&target).map_err(|e| e.to_string()) } else { util::open(&target) }).await;
     match result {
         Ok(Ok(())) => Json(json!({"ok": true})).into_response(),
         Ok(Err(e)) => err(StatusCode::INTERNAL_SERVER_ERROR, format!("Couldn't open the folder: {e}")),
@@ -416,7 +420,7 @@ async fn open_folder(State(st): State<AppState>, data: Data) -> Response {
     let category = str_field(data.get("category")).unwrap_or_else(|| "video".into());
     let dir = std::path::PathBuf::from(st.settings.get().folders.get(&category));
     let _ = std::fs::create_dir_all(&dir);
-    match tokio::task::spawn_blocking(move || opener::open(dir)).await {
+    match tokio::task::spawn_blocking(move || util::open(dir)).await {
         Ok(Ok(())) => Json(json!({"ok": true})).into_response(),
         _ => err(StatusCode::INTERNAL_SERVER_ERROR, "Couldn't open the folder."),
     }
@@ -505,6 +509,18 @@ async fn files_thumb(State(st): State<AppState>, Query(q): Query<FileQuery>) -> 
     }
 }
 
+/// A downloaded file for the page's own player, in the parts it asks for
+async fn files_media(State(st): State<AppState>, Query(q): Query<FileQuery>, req: Request) -> Response {
+    let root = std::path::PathBuf::from(st.settings.get().folders.get(&q.category));
+    let Some(file) = files::inside(&root, &q.path).filter(|p| p.is_file() && files::is_media(p)) else {
+        return err(StatusCode::NOT_FOUND, "That file isn't there any more.");
+    };
+    match tower_http::services::ServeFile::new(file).try_call(req).await {
+        Ok(res) => res.map(Body::new).into_response(),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
 /// Play a downloaded file or open a subfolder; `reveal` selects it in the file manager instead
 async fn files_open(State(st): State<AppState>, data: Data) -> Response {
     let category = str_field(data.get("category")).unwrap_or_else(|| "video".into());
@@ -515,7 +531,7 @@ async fn files_open(State(st): State<AppState>, data: Data) -> Response {
     };
     // Only folders and media are opened: anything else could be a program
     let reveal = data.get("reveal") == Some(&Value::Bool(true)) || !(target.is_dir() || files::is_media(&target));
-    match tokio::task::spawn_blocking(move || if reveal { opener::reveal(target) } else { opener::open(target) }).await {
+    match tokio::task::spawn_blocking(move || if reveal { opener::reveal(target).map_err(|e| e.to_string()) } else { util::open(target) }).await {
         Ok(Ok(())) => Json(json!({"ok": true})).into_response(),
         _ => err(StatusCode::INTERNAL_SERVER_ERROR, "Couldn't open it."),
     }
@@ -523,6 +539,38 @@ async fn files_open(State(st): State<AppState>, data: Data) -> Response {
 
 async fn app_show(State(st): State<AppState>, data: Data) -> Response {
     st.hooks.show_window(str_field(data.get("url")));
+    Json(json!({"ok": true})).into_response()
+}
+
+/// Whether the browser extension has been in touch, and when
+async fn extension_get() -> Response {
+    let seen_at = extension::seen_at();
+    Json(json!({"seen": seen_at.is_some(), "seen_at": seen_at})).into_response()
+}
+
+/// The extension says hello when the browser starts or it's installed
+async fn extension_hello() -> Response {
+    extension::note();
+    Json(json!({"ok": true})).into_response()
+}
+
+/// The website's signed link to get the extension; `open` opens it in the browser here
+async fn extension_link(data: Data) -> Response {
+    match extension::link("desktop").await {
+        Ok(url) => {
+            let opened = data.get("open") == Some(&Value::Bool(true)) && {
+                let target = url.clone();
+                matches!(tokio::task::spawn_blocking(move || util::open(target)).await, Ok(Ok(())))
+            };
+            Json(json!({"url": url, "opened": opened})).into_response()
+        }
+        Err(message) => err(StatusCode::BAD_GATEWAY, message),
+    }
+}
+
+/// The player's full screen. WebKitGTK crashes when the page asks for it itself
+async fn app_fullscreen(State(st): State<AppState>, data: Data) -> Response {
+    st.hooks.fullscreen(data.get("on") == Some(&Value::Bool(true)));
     Json(json!({"ok": true})).into_response()
 }
 
@@ -638,6 +686,9 @@ async fn guard(req: Request, next: Next) -> Response {
         if origin == "null" && req.method() != Method::GET {
             return err(StatusCode::FORBIDDEN, "Only Video Grabber and its browser extension may use this.");
         }
+        if EXTENSION_ORIGIN.is_match(origin) {
+            extension::note();
+        }
     }
     let preflight = req.method() == Method::OPTIONS && req.headers().contains_key(header::ACCESS_CONTROL_REQUEST_METHOD);
     let mut res = if preflight {
@@ -693,12 +744,17 @@ pub fn router(state: AppState) -> Router {
         .route("/files/", get(files_get))
         .route("/files/open/", post(files_open))
         .route("/files/thumb/", get(files_thumb))
+        .route("/files/media/", get(files_media))
         .route("/files/change/", post(files_change))
         .route("/app/show/", post(app_show))
+        .route("/app/fullscreen/", post(app_fullscreen))
         .route("/pick-folder/", post(pick_folder))
         .route("/tools/", get(tools_get))
         .route("/tools/install/", post(tools_install))
         .route("/tools/update/", post(tools_update))
+        .route("/extension/", get(extension_get))
+        .route("/extension/hello/", post(extension_hello))
+        .route("/extension/link/", post(extension_link))
         .method_not_allowed_fallback(method_not_allowed)
         .fallback(api_fallback)
         .with_state(state);

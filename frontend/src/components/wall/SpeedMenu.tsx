@@ -54,7 +54,7 @@ export function SpeedMenu({ speed, limit, onLimit }: SpeedMenuProps) {
   return (
     <div ref={root} className="relative">
       <button
-        className={`pp-pill hover:brightness-125 ${open ? "is-open" : ""}`}
+        className={`pp-pill ${open ? "is-open" : ""}`}
         aria-haspopup="listbox"
         aria-expanded={open}
         disabled={limit === undefined}

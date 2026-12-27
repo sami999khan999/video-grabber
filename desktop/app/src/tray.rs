@@ -127,7 +127,7 @@ fn open_downloads(engine: &engine::Engine) {
     let video = std::path::PathBuf::from(&folders.video);
     let root = video.parent().filter(|p| p.ends_with("Video Grabber")).map(|p| p.to_path_buf()).unwrap_or(video);
     let _ = std::fs::create_dir_all(&root);
-    if let Err(e) = opener::open(&root) {
+    if let Err(e) = engine::util::open(&root) {
         tracing::warn!("Couldn't open {}: {e}", root.display());
     }
 }

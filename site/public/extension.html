@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>The browser extension · Video Grabber</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#062430">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@1,900&family=Rubik:wght@500;600;700;800;900&display=swap">
+  <link rel="stylesheet" href="/styles.css?v=7">
+</head>
+<body>
+  <div class="stage" aria-hidden="true"></div>
+  <main class="ext">
+    <!-- Shown once the page knows; the app's link unlocks the first -->
+    <section class="ext-card" id="ext-open" hidden>
+      <span class="sticker is-lime">From the app</span>
+      <h1 class="gold">Your extension</h1>
+      <p>Download it for your browser, then add it in two steps.</p>
+      <div class="row">
+        <a class="btn is-yellow" id="ext-mine" href="/download/chrome">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span id="ext-mine-label">Chrome, Edge, Brave</span>
+        </a>
+        <a class="btn" id="ext-other" href="/download/firefox">Firefox</a>
+      </div>
+      <ol class="ext-steps" id="ext-steps-chrome">
+        <li>Unzip the file into a folder you'll keep.</li>
+        <li>Open <code>chrome://extensions</code> (Edge: <code>edge://extensions</code>), turn on <i>Developer mode</i>, choose <i>Load unpacked</i> and pick that folder.</li>
+      </ol>
+      <ol class="ext-steps" id="ext-steps-firefox" hidden>
+        <li>Open <code>about:debugging#/runtime/this-firefox</code>.</li>
+        <li>Choose <i>Load Temporary Add-on</i> and pick the zip. Firefox forgets it when it closes, so add it again after a restart.</li>
+      </ol>
+      <p class="ext-small">The app notices the extension once it's in. This link works for another <span id="ext-minutes">30</span> minutes.</p>
+    </section>
+
+    <section class="ext-card" id="ext-closed" hidden>
+      <span class="sticker is-yellow">App first</span>
+      <h1 class="gold">The extension comes with the app</h1>
+      <p>Install Video Grabber, then choose <b>Get the extension</b> in its window. It opens this page with your download ready.</p>
+      <p>Running the Docker server? Its page at <code>http://localhost:7845</code> has the same button.</p>
+      <p class="ext-small" id="ext-expired" hidden>The link you opened has run out. Ask the app for a new one.</p>
+      <div class="row">
+        <a class="btn is-yellow" href="/#get">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Get the app
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      const firefox = /firefox|fxios/i.test(navigator.userAgent);
+      if (firefox) {
+        $("ext-mine").href = "/download/firefox";
+        $("ext-mine-label").textContent = "Firefox";
+        $("ext-other").href = "/download/chrome";
+        $("ext-other").textContent = "Chrome, Edge, Brave";
+        $("ext-steps-chrome").hidden = true;
+        $("ext-steps-firefox").hidden = false;
+      }
+      fetch("/api/extension/state")
+        .then((r) => r.json())
+        .then((state) => {
+          if (state.unlocked) {
+            $("ext-minutes").textContent = state.minutes;
+            $("ext-open").hidden = false;
+          } else {
+            // Came from a link that has run out
+            $("ext-expired").hidden = !new URLSearchParams(location.search).has("expired");
+            $("ext-closed").hidden = false;
+          }
+        })
+        .catch(() => ($("ext-closed").hidden = false));
+    })();
+  </script>
+</body>
+</html>

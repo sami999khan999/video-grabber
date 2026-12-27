@@ -112,8 +112,8 @@ export function TvWall({ jobs, image, title, tuning, live, status, speed, onPick
         style={{ left: "1%", top: "6%" }}
         aria-label={`${receiving} downloading`}
       >
-        <span className="text-[clamp(14px,3.2vw,40px)] leading-none">{receiving}</span>
-        <span className="text-[clamp(7px,0.8vw,11px)] font-black uppercase tracking-wider">live</span>
+        <span className="text-[clamp(11px,5cqw,40px)] leading-none">{receiving}</span>
+        <span className="text-[clamp(6px,1.4cqw,11px)] font-black uppercase tracking-wider">live</span>
       </div>
     </div>
   );
@@ -386,8 +386,8 @@ function MainTv({ image, title, tuning }: { image?: string; title?: string; tuni
         <>
           <div className="pp-screen-fill pp-static" />
           <div className="pp-screen-fill flex flex-col items-center justify-center gap-[6%]">
-            <span className="pp-sticker !text-[clamp(10px,11cqh,26px)]">No signal</span>
-            <span className="pp-sticker is-dark !rotate-3 !text-[clamp(7px,6cqh,13px)]">Paste a link below</span>
+            <span className="pp-sticker !px-[0.6em] !text-[clamp(8px,11cqh,26px)]">No signal</span>
+            <span className="pp-sticker is-dark !rotate-3 !px-[0.7em] !text-[clamp(4px,6cqh,13px)]">Paste a link below</span>
           </div>
         </>
       )}
