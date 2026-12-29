@@ -78,11 +78,19 @@
               <p class="menu-note">For all downloads together.</p>
             </div>
           </div>
+          <button id="pause-all" class="btn ghost" title="Pause every download" hidden>Pause all</button>
+          <button id="resume-all" class="btn ghost" title="Resume every paused download" hidden>Resume all</button>
+          <button id="retry-failed" class="btn ghost" title="Try every failed or dropped download again" hidden>Retry failed</button>
           <button id="clear" class="btn ghost">Clear finished</button>
           <button id="clear-all" class="btn ghost" title="Stop and remove every download">Remove all</button>
         </div>
         <ul id="jobs" class="jobs"></ul>
       </section>
+    </div>
+
+    <div id="undo-bar" class="undo-bar" role="status" hidden>
+      <span id="undo-text"></span>
+      <button id="undo" class="btn ghost yellow">Undo</button>
     </div>
 
     <footer id="grab-bar" class="grab-bar">

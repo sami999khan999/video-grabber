@@ -415,6 +415,20 @@ async fn job_reveal(State(st): State<AppState>, UrlPath(id): UrlPath<String>) ->
     }
 }
 
+/// Open the page a download came from in the browser (the app's window can't open tabs)
+async fn job_source(State(st): State<AppState>, UrlPath(id): UrlPath<String>) -> Response {
+    let Some(job) = st.manager.get(&id) else { return not_found_job() };
+    let url = job.url.clone();
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return err(StatusCode::BAD_REQUEST, "That download has no web page to open.");
+    }
+    match tokio::task::spawn_blocking(move || util::open(url)).await {
+        Ok(Ok(())) => Json(json!({"ok": true})).into_response(),
+        Ok(Err(e)) => err(StatusCode::INTERNAL_SERVER_ERROR, format!("Couldn't open the page: {e}")),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
 /// Open the folder of a category (the "Open folder" in menus and notifications)
 async fn open_folder(State(st): State<AppState>, data: Data) -> Response {
     let category = str_field(data.get("category")).unwrap_or_else(|| "video".into());
@@ -740,6 +754,7 @@ pub fn router(state: AppState) -> Router {
         .route("/jobs/{id}/retry/", post(job_retry))
         .route("/jobs/{id}/file/", get(job_file))
         .route("/jobs/{id}/reveal/", post(job_reveal))
+        .route("/jobs/{id}/source/", post(job_source))
         .route("/folders/open/", post(open_folder))
         .route("/files/", get(files_get))
         .route("/files/open/", post(files_open))

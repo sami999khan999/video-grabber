@@ -41,6 +41,8 @@ const ICONS = {
   check: ["M20 6 9 17l-5-5"],
   chevron: ["m6 9 6 6 6-6"],
   gauge: ["m12 14 4-4", "M3.34 19a10 10 0 1 1 17.32 0"],
+  copy: ["M8 8h12v12H8z", "M4 16V4h12"],
+  external: ["M15 3h6v6", "M10 14 21 3", "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"],
 };
 
 // Only show pictures that come from a real web address
@@ -89,12 +91,45 @@ async function init() {
   $("open-options").addEventListener("click", () => chrome.runtime.openOptionsPage());
   $("open-station").addEventListener("click", openStation);
   $("grab").addEventListener("click", grab);
-  $("clear").addEventListener("click", () =>
-    removeJobs(state.jobs.filter((j) => !VG.isActive(j)), VG.api("/jobs/clear/", { method: "POST" })),
+  $("clear").addEventListener("click", () => {
+    const done = shownJobs().filter((j) => !VG.isActive(j));
+    removeJobs(done, `Cleared ${done.length} finished`);
+  });
+  $("clear-all").addEventListener("click", () => {
+    const all = shownJobs();
+    removeJobs(all, `Removed ${all.length} download${all.length === 1 ? "" : "s"}`);
+  });
+  $("pause-all").addEventListener("click", () =>
+    shownJobs().filter(VG.canPause).forEach((j) => run(VG.api(`/jobs/${j.id}/pause/`, { method: "POST" }))),
   );
-  $("clear-all").addEventListener("click", () =>
-    removeJobs(state.jobs, VG.api("/jobs/clear/", { method: "POST", body: { all: true } })),
+  $("resume-all").addEventListener("click", () =>
+    shownJobs()
+      .filter((j) => j.status === "paused")
+      .forEach((j) => run(VG.api(`/jobs/${j.id}/resume/`, { method: "POST" }))),
   );
+  $("retry-failed").addEventListener("click", () => shownJobs().filter(failed).forEach(retryJob));
+  $("undo").addEventListener("click", undoRemove);
+  addEventListener("pagehide", () => pendingRemoval?.commit());
+  // Paste (outside a text box) or drop a link anywhere in the popup to look it up
+  const linkIn = (text) => text?.split(/\s+/).find((w) => /^https?:\/\/\S+$/i.test(w));
+  const takeLink = (link) => {
+    $("link").value = link;
+    showTab("page");
+    tune(link);
+  };
+  document.addEventListener("paste", (e) => {
+    if (e.target.closest?.("input, textarea, [contenteditable]")) return;
+    const link = linkIn(e.clipboardData?.getData("text"));
+    if (!link) return;
+    e.preventDefault();
+    takeLink(link);
+  });
+  document.addEventListener("dragover", (e) => e.preventDefault());
+  document.addEventListener("drop", (e) => {
+    e.preventDefault();
+    const link = linkIn(e.dataTransfer?.getData("text/uri-list")) || linkIn(e.dataTransfer?.getData("text/plain"));
+    if (link) takeLink(link);
+  });
   setupSpeedMenu();
   $("link-form").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -831,14 +866,37 @@ function showTab(name) {
   state.scrollbars?.forEach((s) => s.update());
 }
 
+// The list is rebuilt on every progress tick; rebuilding it between a press and its release
+// would swallow the click, so a rebuild waits until the button is let go
+let pressing = false;
+let renderLater = false;
+addEventListener("pointerdown", (e) => {
+  if (e.target.closest?.("#jobs")) pressing = true;
+}, true);
+addEventListener("pointerup", () => {
+  if (!pressing) return;
+  pressing = false;
+  // After the click that follows this release
+  setTimeout(() => renderLater && renderJobs());
+}, true);
+addEventListener("pointercancel", () => (pressing = false), true);
+
 function renderJobs() {
+  if (pressing) {
+    renderLater = true;
+    return;
+  }
+  renderLater = false;
   const list = $("jobs");
-  const jobs = state.jobs.filter((j) => !state.removing.has(j.id)).sort(VG.byPriority);
+  const jobs = shownJobs().sort(VG.byPriority);
   const active = jobs.filter(VG.isActive).length;
   $("jobs-count").hidden = !jobs.length;
   // Running ones when there are any, otherwise everything listed
   $("jobs-count").textContent = active || jobs.length;
   $("jobs-count").classList.toggle("live", active > 0);
+  $("pause-all").hidden = state.offline || jobs.filter(VG.canPause).length < 2;
+  $("resume-all").hidden = state.offline || jobs.filter((j) => j.status === "paused").length < 2;
+  $("retry-failed").hidden = state.offline || jobs.filter(failed).length < 2;
   $("clear").disabled = state.offline || !jobs.some((j) => !VG.isActive(j));
   $("clear-all").disabled = state.offline || !jobs.length;
   if (state.offline) {
@@ -903,10 +961,10 @@ function jobRow(job) {
           ? button("Show in folder", "save", () => run(VG.api(`/jobs/${job.id}/reveal/`, { method: "POST" })))
           : button("Save file", "save", () => chrome.downloads.download({ url: `${state.server}/api/jobs/${job.id}/file/` }))),
       (job.status === "error" || job.status === "cancelled") &&
-        button("Retry", "retry", () =>
-          run(VG.api(`/jobs/${job.id}/retry/`, { method: "POST" }).then((j) => chrome.runtime.sendMessage({ type: "track", ids: [j.id] }))),
-        ),
-      button(recording ? "Throw the recording away" : active ? "Stop and remove" : "Remove", "cancel", () => removeJobs([job], VG.api(`/jobs/${job.id}/`, { method: "DELETE" }))),
+        button("Retry", "retry", () => retryJob(job)),
+      button(recording ? "Throw the recording away" : active ? "Stop and remove" : "Remove", "cancel", () =>
+        removeJobs([job], `Removed ${job.title ? `"${job.title}"` : "the download"}`),
+      ),
     ),
     h(
       "div",
@@ -914,6 +972,9 @@ function jobRow(job) {
       h("span", { class: `sticker ${tone}` }, tag),
       h("span", {}, job.label),
       h("span", { class: "info" }, info),
+      h("button", { class: "link-btn", title: "Copy the link", "aria-label": "Copy link", onclick: (e) => copyLink(e.currentTarget, job.url) }, icon(ICONS.copy)),
+      /^https?:\/\//.test(job.url) &&
+        h("button", { class: "link-btn", title: "Open the page it came from", "aria-label": "Open page", onclick: () => chrome.tabs.create({ url: job.url }) }, icon(ICONS.external)),
     ),
     job.status === "error"
       ? h("div", { class: "error" }, job.error || "Failed")
@@ -932,16 +993,72 @@ function run(promise) {
   promise.catch((err) => renderSource({ error: err.message }));
 }
 
-// Hide the jobs right away; they come back only if the server refuses
-function removeJobs(jobs, promise) {
+const failed = (j) => j.status === "error" || j.status === "cancelled";
+const shownJobs = () => state.jobs.filter((j) => !state.removing.has(j.id));
+
+function retryJob(job) {
+  run(VG.api(`/jobs/${job.id}/retry/`, { method: "POST" }).then((j) => chrome.runtime.sendMessage({ type: "track", ids: [j.id] })));
+}
+
+async function copyLink(btn, url) {
+  try {
+    await navigator.clipboard.writeText(url);
+  } catch {
+    return;
+  }
+  btn.replaceChildren(icon(ICONS.check));
+  btn.title = "Copied";
+  setTimeout(() => {
+    btn.replaceChildren(icon(ICONS.copy));
+    btn.title = "Copy the link";
+  }, 1500);
+}
+
+// A removal is hidden right away and sent after a few seconds, so it can be taken back.
+// Closing the popup sends it at once.
+let pendingRemoval = null;
+
+function removeJobs(jobs, text) {
+  if (!jobs.length) return;
+  pendingRemoval?.commit();
   const ids = jobs.map((j) => j.id);
   ids.forEach((id) => state.removing.add(id));
   renderJobs();
-  promise.catch((err) => {
-    ids.forEach((id) => state.removing.delete(id));
-    renderJobs();
-    renderSource({ error: err.message });
-  });
+  const removal = {
+    ids,
+    timer: setTimeout(() => removal.commit(), 5000),
+    commit() {
+      clearTimeout(removal.timer);
+      if (pendingRemoval === removal) {
+        pendingRemoval = null;
+        $("undo-bar").hidden = true;
+      }
+      // Sent straight away (no settings lookup first), so it still leaves when the popup closes
+      Promise.all(
+        ids.map((id) =>
+          fetch(`${state.server}/api/jobs/${id}/`, { method: "DELETE", keepalive: true }).then((res) => {
+            if (!res.ok && res.status !== 404) throw new Error(`Couldn't remove it (the server answered ${res.status}).`);
+          }),
+        ),
+      ).catch((err) => {
+        ids.forEach((id) => state.removing.delete(id));
+        renderJobs();
+        renderSource({ error: err.message });
+      });
+    },
+  };
+  pendingRemoval = removal;
+  $("undo-text").textContent = text;
+  $("undo-bar").hidden = false;
+}
+
+function undoRemove() {
+  if (!pendingRemoval) return;
+  clearTimeout(pendingRemoval.timer);
+  pendingRemoval.ids.forEach((id) => state.removing.delete(id));
+  pendingRemoval = null;
+  $("undo-bar").hidden = true;
+  renderJobs();
 }
 
 init();

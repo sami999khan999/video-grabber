@@ -1,6 +1,7 @@
 "use client";
 
-import { Download, FolderOpen, ListX, Pause, Play, RotateCcw, Square, Trash2, TriangleAlert, X, Zap } from "lucide-react";
+import { useState } from "react";
+import { Check, Copy, Download, ExternalLink, FolderOpen, ListX, Pause, Play, RotateCcw, Square, Trash2, TriangleAlert, X, Zap } from "lucide-react";
 import { byPriority, canPause, formatBytes, formatDuration, isActive, isRecording, Job, saveJobFile } from "@/lib/api";
 
 const LOOK: Record<Job["status"], { text: string; tone: string }> = {
@@ -30,11 +31,16 @@ interface JobsPanelProps {
   onOpenCookies: () => void;
   /** The desktop app puts files in folders itself: "Show in folder" instead of saving */
   onReveal?: (job: Job) => void;
+  /** Open the page a download came from */
+  onOpenSource: (job: Job) => void;
 }
 
-export function JobsPanel({ mode, jobs, autoSave, onAutoSave, onRetry, onPrioritize, onPause, onStop, onRemove, onClear, onRemoveAll, onOpenCookies, onReveal }: JobsPanelProps) {
+export function JobsPanel({ mode, jobs, autoSave, onAutoSave, onRetry, onPrioritize, onPause, onStop, onRemove, onClear, onRemoveAll, onOpenCookies, onReveal, onOpenSource }: JobsPanelProps) {
   const list = (mode === "saved" ? jobs.filter((j) => j.status === "done") : jobs.filter((j) => j.status !== "done")).sort(byPriority);
   const finished = jobs.filter((j) => !isActive(j)).length;
+  const pausable = list.filter(canPause);
+  const paused = list.filter((j) => j.status === "paused");
+  const failed = list.filter((j) => j.status === "error" || j.status === "cancelled");
 
   return (
     <div className="flex min-h-0 flex-col gap-4">
@@ -60,7 +66,22 @@ export function JobsPanel({ mode, jobs, autoSave, onAutoSave, onRetry, onPriorit
             Auto-save when done
           </label>
         )}
-        <div className="ml-auto flex gap-2">
+        <div className="ml-auto flex flex-wrap justify-end gap-2">
+          {mode === "queue" && pausable.length > 1 && (
+            <button className="pp-btn is-small" onClick={() => pausable.forEach(onPause)} title="Pause every download">
+              <Pause size={14} strokeWidth={2.75} /> Pause all
+            </button>
+          )}
+          {mode === "queue" && paused.length > 1 && (
+            <button className="pp-btn is-small" onClick={() => paused.forEach(onPause)} title="Resume every paused download">
+              <Play size={14} strokeWidth={2.75} /> Resume all
+            </button>
+          )}
+          {mode === "queue" && failed.length > 1 && (
+            <button className="pp-btn is-small" onClick={() => failed.forEach(onRetry)} title="Try every failed or dropped download again">
+              <RotateCcw size={14} strokeWidth={2.75} /> Retry failed
+            </button>
+          )}
           <button className="pp-btn is-small" onClick={onClear} disabled={finished === 0}>
             <Trash2 size={14} strokeWidth={2.75} /> Clear finished
           </button>
@@ -84,7 +105,7 @@ export function JobsPanel({ mode, jobs, autoSave, onAutoSave, onRetry, onPriorit
       ) : (
         <ul className="pp-scroll -mr-2 min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-2">
           {list.map((job) => (
-            <JobRow key={job.id} job={job} onRetry={onRetry} onPrioritize={onPrioritize} onPause={onPause} onStop={onStop} onRemove={onRemove} onOpenCookies={onOpenCookies} onReveal={onReveal} />
+            <JobRow key={job.id} job={job} onRetry={onRetry} onPrioritize={onPrioritize} onPause={onPause} onStop={onStop} onRemove={onRemove} onOpenCookies={onOpenCookies} onReveal={onReveal} onOpenSource={onOpenSource} />
           ))}
         </ul>
       )}
@@ -101,6 +122,7 @@ function JobRow({
   onRemove,
   onOpenCookies,
   onReveal,
+  onOpenSource,
 }: {
   job: Job;
   onRetry: (job: Job) => void;
@@ -110,7 +132,14 @@ function JobRow({
   onRemove: (job: Job) => void;
   onOpenCookies: () => void;
   onReveal?: (job: Job) => void;
+  onOpenSource: (job: Job) => void;
 }) {
+  const [copied, setCopied] = useState(false);
+  const copy = () =>
+    navigator.clipboard?.writeText(job.url).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
   const recording = isRecording(job);
   const look = recording ? { text: "Recording", tone: "is-red" } : LOOK[job.status];
   const active = isActive(job);
@@ -155,6 +184,12 @@ function JobRow({
                 {job.priority && <span className="pp-sticker is-yellow !rotate-0 !px-1.5 !py-0 !text-[10px] !shadow-none">Priority</span>}
                 <span className="rounded-md bg-white/10 px-1.5 text-[11px] font-bold uppercase">{job.label}</span>
                 {job.group && <span className="min-w-0 !shrink truncate text-[11px] font-semibold text-[var(--muted)]">{job.group}</span>}
+                <button className="pp-link-btn" onClick={copy} aria-label={copied ? "Link copied" : "Copy link"} title={copied ? "Copied" : "Copy the link"}>
+                  {copied ? <Check size={13} strokeWidth={3} /> : <Copy size={13} strokeWidth={2.75} />}
+                </button>
+                <button className="pp-link-btn" onClick={() => onOpenSource(job)} aria-label="Open page" title="Open the page it came from">
+                  <ExternalLink size={13} strokeWidth={2.75} />
+                </button>
               </div>
             </div>
             <div className="flex shrink-0 gap-1.5">
