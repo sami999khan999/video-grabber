@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { BottomBar } from "@/components/wall/BottomBar";
@@ -147,6 +147,42 @@ export default function Home() {
     tuneLink(link);
   }, [tuneLink]);
 
+  // Paste (Ctrl+V outside a text box) or drop a link anywhere to tune it in
+  useEffect(() => {
+    const linkIn = (text?: string | null) => text?.split(/\s+/).find((w) => /^https?:\/\/\S+$/i.test(w));
+    const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+    const take = (link: string) => {
+      setUrl(link);
+      tuneLink(link);
+    };
+    const paste = (e: ClipboardEvent) => {
+      if (e.defaultPrevented || typing(e.target)) return;
+      const link = linkIn(e.clipboardData?.getData("text"));
+      if (!link) return;
+      e.preventDefault();
+      take(link);
+    };
+    const dragover = (e: DragEvent) => {
+      if (e.dataTransfer?.types.some((t) => t === "text/uri-list" || t === "text/plain")) e.preventDefault();
+    };
+    const drop = (e: DragEvent) => {
+      if (e.defaultPrevented) return;
+      const link = linkIn(e.dataTransfer?.getData("text/uri-list")) || linkIn(e.dataTransfer?.getData("text/plain"));
+      if (!link) return;
+      e.preventDefault();
+      take(link);
+    };
+    document.addEventListener("paste", paste);
+    document.addEventListener("dragover", dragover);
+    document.addEventListener("drop", drop);
+    return () => {
+      document.removeEventListener("paste", paste);
+      document.removeEventListener("dragover", dragover);
+      document.removeEventListener("drop", drop);
+    };
+  }, [tuneLink]);
+
+
   const queue = useMutation({
     mutationFn: (items: NewJob[]) => videoApi.queue(desktop && startAt ? items.map((i) => ({ ...i, start_at: nextTime(startAt).getTime() / 1000 })) : items),
     onSuccess: ({ jobs: created }) => {
@@ -165,16 +201,47 @@ export default function Home() {
       .catch((err: Error) => setActionError(err.message));
   };
 
-  const remove = (picked: Job[], action: Promise<unknown>) => {
+  // A removal waits a few seconds so it can be taken back; the jobs are hidden meanwhile
+  const [undo, setUndo] = useState<{ ids: string[]; text: string } | null>(null);
+  const pendingRemoval = useRef<{ ids: string[]; timer: ReturnType<typeof setTimeout>; commit: () => void } | null>(null);
+
+  const remove = (picked: Job[], text: string) => {
+    if (!picked.length) return;
+    // One removal waits at a time: an earlier one goes through now
+    pendingRemoval.current?.commit();
     const ids = picked.map((j) => j.id);
     setRemoving((s) => new Set([...s, ...ids]));
-    action
-      .then(() => setActionError(null))
-      .catch((err: Error) => {
-        setRemoving((s) => new Set([...s].filter((id) => !ids.includes(id))));
-        setActionError(err.message);
-      });
+    const commit = () => {
+      if (pendingRemoval.current?.ids !== ids) return;
+      clearTimeout(pendingRemoval.current.timer);
+      pendingRemoval.current = null;
+      setUndo((u) => (u?.ids === ids ? null : u));
+      Promise.all(ids.map((id) => videoApi.remove(id).catch((err: Error) => (/not found/i.test(err.message) ? undefined : Promise.reject(err)))))
+        .then(() => setActionError(null))
+        .catch((err: Error) => {
+          setRemoving((s) => new Set([...s].filter((id) => !ids.includes(id))));
+          setActionError(err.message);
+        });
+    };
+    pendingRemoval.current = { ids, timer: setTimeout(commit, 5000), commit };
+    setUndo({ ids, text });
   };
+
+  const undoRemove = () => {
+    const pending = pendingRemoval.current;
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    pendingRemoval.current = null;
+    setRemoving((s) => new Set([...s].filter((id) => !pending.ids.includes(id))));
+    setUndo(null);
+  };
+
+  // Closing the page doesn't take a removal back
+  useEffect(() => {
+    const flush = () => pendingRemoval.current?.commit();
+    window.addEventListener("pagehide", flush);
+    return () => window.removeEventListener("pagehide", flush);
+  }, []);
 
   const toggle = (set: (fn: (s: Set<string>) => Set<string>) => void) => (id: string) =>
     set((current) => {
@@ -345,9 +412,13 @@ export default function Home() {
                 onPrioritize={(job) => run(videoApi.prioritize(job.id, !job.priority))}
                 onPause={(job) => run(job.status === "paused" ? videoApi.resume(job.id) : videoApi.pause(job.id))}
                 onStop={(job) => run(videoApi.stopRecording(job.id))}
-                onRemove={(job) => remove([job], videoApi.remove(job.id))}
-                onClear={() => remove(jobs.filter((j) => !isActive(j)), videoApi.clear())}
-                onRemoveAll={() => remove(jobs, videoApi.clear(true))}
+                onRemove={(job) => remove([job], `Removed ${job.title ? `"${job.title}"` : "the download"}`)}
+                onClear={() => {
+                  const done = jobs.filter((j) => !isActive(j));
+                  remove(done, `Cleared ${done.length} finished`);
+                }}
+                onRemoveAll={() => remove(jobs, `Removed ${jobs.length} download${jobs.length === 1 ? "" : "s"}`)}
+                onOpenSource={(job) => (desktop ? run(videoApi.openSource(job.id).then(() => undefined)) : window.open(job.url, "_blank", "noopener"))}
                 onOpenCookies={() => setView("auth")}
                 onReveal={desktop ? (job) => run(videoApi.reveal(job.id).then(() => undefined)) : undefined}
               />
@@ -382,6 +453,15 @@ export default function Home() {
         startAt={desktop ? startAt : undefined}
         onStartAt={desktop ? setStartAt : undefined}
       />
+
+      {undo && (
+        <div className="pp-toast" role="status">
+          <span className="max-w-[50vw] truncate">{undo.text}</span>
+          <button className="pp-btn is-small is-yellow" onClick={undoRemove}>
+            Undo
+          </button>
+        </div>
+      )}
 
       {desktop && status?.tools_ready === false && <ToolsSetup />}
       {status?.extension_seen === false && status.tools_ready !== false && <ExtensionPrompt />}

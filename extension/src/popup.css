@@ -1148,6 +1148,7 @@ svg {
 
 .jobs-head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
   gap: 6px;
@@ -1493,4 +1494,56 @@ svg {
   .spinner { animation-duration: 3s; }
   .tv-screen.static, .dot.bad { animation: none; }
   .meter > span { transition: none; }
+}
+
+/* Copy link / open page: quiet buttons on a download's label line */
+.job-line .link-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.job-line .link-btn svg {
+  width: 12px;
+  height: 12px;
+}
+.job-line .link-btn:hover,
+.job-line .link-btn:focus-visible {
+  color: var(--yellow);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* Undo after removing downloads: sits above the grab bar */
+.undo-bar {
+  position: fixed;
+  left: 10px;
+  right: 10px;
+  bottom: 64px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 12px;
+  border: 2.5px solid var(--ink);
+  border-radius: 12px;
+  background: linear-gradient(180deg, #1d232b, #12161b);
+  box-shadow: 0 4px 0 var(--ink), 0 10px 24px rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+  font-weight: 700;
+}
+.undo-bar[hidden] {
+  display: none;
+}
+.undo-bar span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

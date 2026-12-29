@@ -1363,3 +1363,46 @@ button.pp-tv {
   line-height: 1.4;
   color: var(--muted);
 }
+
+/* Small quiet icon buttons on a download's label line (copy link, open page) */
+.pp-link-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  color: var(--muted);
+  transition: color 0.15s, background-color 0.15s;
+}
+.pp-link-btn:hover,
+.pp-link-btn:focus-visible {
+  color: var(--yellow);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* Undo bar after removing downloads */
+.pp-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 96px;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  transform: translateX(-50%);
+  padding: 8px 8px 8px 16px;
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+  background: linear-gradient(180deg, #1d232b, #12161b);
+  box-shadow: 0 6px 0 var(--ink), 0 14px 30px rgba(0, 0, 0, 0.45);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  animation: pp-toast-in 0.18s ease-out;
+}
+@keyframes pp-toast-in {
+  from { opacity: 0; transform: translate(-50%, 8px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pp-toast { animation: none; }
+}
