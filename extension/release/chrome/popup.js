@@ -831,7 +831,27 @@ function showTab(name) {
   state.scrollbars?.forEach((s) => s.update());
 }
 
+// The list is rebuilt on every progress tick; rebuilding it between a press and its release
+// would swallow the click, so a rebuild waits until the button is let go
+let pressing = false;
+let renderLater = false;
+addEventListener("pointerdown", (e) => {
+  if (e.target.closest?.("#jobs")) pressing = true;
+}, true);
+addEventListener("pointerup", () => {
+  if (!pressing) return;
+  pressing = false;
+  // After the click that follows this release
+  setTimeout(() => renderLater && renderJobs());
+}, true);
+addEventListener("pointercancel", () => (pressing = false), true);
+
 function renderJobs() {
+  if (pressing) {
+    renderLater = true;
+    return;
+  }
+  renderLater = false;
   const list = $("jobs");
   const jobs = state.jobs.filter((j) => !state.removing.has(j.id)).sort(VG.byPriority);
   const active = jobs.filter(VG.isActive).length;
